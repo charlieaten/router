@@ -6,7 +6,7 @@ import { setup } from './setup'
 test('client-nav', async ({ bench }) => {
   const scenario = setup()
 
-  await bench(
+  const result = await bench(
     'client-side navigation loop (react)',
     benchLifecycle(scenario),
     async () => {
@@ -20,4 +20,15 @@ test('client-nav', async ({ bench }) => {
     time: 10_000,
     throws: true,
   })
+  console.log(
+    JSON.stringify({
+      name: result.name,
+      meanMs: result.latency.mean,
+      hz: result.throughput.mean,
+      p99Ms: result.latency.p99,
+      p999Ms: result.latency.p999,
+      rme: result.latency.rme,
+      samples: result.latency.samplesCount,
+    }),
+  )
 })
