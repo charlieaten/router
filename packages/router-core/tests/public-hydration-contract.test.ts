@@ -55,6 +55,45 @@ describe('public hydration contracts', () => {
     vi.unstubAllGlobals()
   })
 
+  test('dispatches successful visits on hydration once and never during SSR', async () => {
+    const visit = vi.fn()
+    const focus = vi.fn()
+    const make = (isServer: boolean) => {
+      const root = new BaseRootRoute({})
+      const page = new BaseRoute({
+        getParentRoute: () => root,
+        path: '/page',
+        onVisit: visit,
+        onFocus: focus,
+      })
+      return createTestRouter({
+        routeTree: root.addChildren([page]),
+        history: createMemoryHistory({ initialEntries: ['/page'] }),
+        isServer,
+      })
+    }
+    await make(true).load()
+    expect(visit).not.toHaveBeenCalled()
+    expect(focus).not.toHaveBeenCalled()
+    const router = make(false)
+    installHydrationPayload(
+      mockWindow,
+      router
+        .matchRoutes(router.stores.location.get())
+        .map((match) => ({
+          i: dehydrateSsrMatchId(match.id),
+          s: 'success' as const,
+          ssr: true,
+          u: Date.now(),
+        })),
+    )
+    await hydrate(router)
+    expect(visit).toHaveBeenCalledTimes(1)
+    await router.invalidate()
+    expect(visit).toHaveBeenCalledTimes(1)
+    expect(focus).toHaveBeenCalledTimes(1)
+  })
+
   test('starts head and scripts together and swallows a head failure', async () => {
     const error = new Error('head failed')
     const headGate = createControlledPromise<void>()

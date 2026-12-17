@@ -1,5 +1,5 @@
 import { lifecycleEnd, runRouteLifecycle } from './router'
-import { disposeClientExecution } from './load-client'
+import { disposeClientExecution, syncRouteFocus } from './load-client'
 import type { AnyRouter, RouteTreeSource } from './router'
 import type { AnyRouteMatch } from './Matches'
 
@@ -153,6 +153,7 @@ export function createRouterExecutionScope<T extends AnyRouter>(
   let lifecycle: 'automatic' | 'deferred' | 'active' | 'transferred' =
     options?.deferLifecycle ? 'deferred' : 'automatic'
   if (options?.deferLifecycle) {
+    router._visitKey = null
     router.update({ ...router.options, routeLifecycle: 'manual' })
   }
   lifecycleOwners.set(router, () => {
@@ -230,6 +231,11 @@ export function createRouterExecutionScope<T extends AnyRouter>(
       const previousMatches = previous
         ? (lifecycleOwners.get(previous)?.() ?? [])
         : []
+      if (previous) {
+        router._focus = previous._focus
+        previous._focus = undefined
+        previous._visitKey = null
+      }
       lifecycle = 'active'
       router.update({ ...router.options, routeLifecycle: 'automatic' })
       const current = new AbortController()
@@ -255,6 +261,10 @@ export function createRouterExecutionScope<T extends AnyRouter>(
           activation = undefined
         }
       }
+    },
+    setFocus(key: string | null, signal?: AbortSignal) {
+      router._visitKey = key
+      syncRouteFocus(router, signal)
     },
     dispose() {
       if (disposed) {

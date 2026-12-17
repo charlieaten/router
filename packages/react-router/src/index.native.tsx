@@ -337,7 +337,6 @@ export type {
 export {
   useNavigation,
   useIsFocused,
-  useFocusEffect,
   useNavigationEvent,
 } from './native/context'
 export type {

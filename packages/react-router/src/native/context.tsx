@@ -158,11 +158,6 @@ export function useIsFocused() {
   )
 }
 
-export function useFocusEffect(effect: () => void | (() => void)) {
-  const focused = useIsFocused()
-  React.useEffect(() => (focused ? effect() : undefined), [focused, effect])
-}
-
 export function useNavigationEvent(
   type: NativeNavigationEventType,
   listener: (event: NativeNavigationEvent) => void,

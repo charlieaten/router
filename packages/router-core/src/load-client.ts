@@ -1718,7 +1718,22 @@ export function commitMatches(
       handoff[1 /* finish */]()
     }
   }
-  runRouteLifecycle(router, previous, matches, previousEnd, nextEnd, tx)
+  const hasFocusHandlers = runRouteLifecycle(
+    router,
+    previous,
+    matches,
+    previousEnd,
+    nextEnd,
+    tx,
+  )
+  if (
+    (hasFocusHandlers || router._focus?.active.size) &&
+    router._tx === tx &&
+    router.options.routeLifecycle !== 'manual' &&
+    router._visitKey !== null
+  ) {
+    syncRouteFocus(router)
+  }
 }
 
 /**
@@ -1838,6 +1853,9 @@ async function runBackground(
   }
   publishMatches(router, next)
   transferMatchResources(router, base, next)
+  if (router._focus && router._tx === tx && router._visitKey !== null) {
+    syncRouteFocus(router)
+  }
 }
 
 async function runClientTransaction(
@@ -2593,6 +2611,13 @@ export async function hydrate(router: AnyRouter): Promise<void> {
       router.stores.resolvedLocation.set(router.stores.location.get())
     }
   })
+  if (
+    !needsClientLoad &&
+    !router._tx &&
+    router.options.routeLifecycle !== 'manual'
+  ) {
+    syncRouteFocus(router)
+  }
 }
 
 /** Retire authority before releasing public signals, which can reenter routing. */
@@ -2661,5 +2686,111 @@ export function disposeClientExecution(
     }
   } finally {
     router.subscribers.clear()
+  }
+}
+
+// Handler failures must not interrupt presentation or prevent a later blur.
+function notifyFocus(
+  handler: (
+    event: AnyRouteMatch & { visitKey: string; isFirstFocus: boolean },
+  ) => unknown,
+  match: AnyRouteMatch,
+  visitKey: string,
+  isFirstFocus = false,
+) {
+  try {
+    const result = handler({ ...match, visitKey, isFirstFocus })
+    if (result !== undefined) {
+      Promise.resolve(result).catch(console.error)
+    }
+  } catch (error) {
+    console.error(error)
+  }
+}
+
+// Native scopes own one visit. Browsers can revisit history slots, but replacing
+// a slot must discard its previous identity. Only focused matches retain data.
+export function syncRouteFocus(router: AnyRouter, signal?: AbortSignal) {
+  if (signal?.aborted) {
+    return
+  }
+  const tx = router._tx
+  const location = router.stores.location.get()
+  const key =
+    router._visitKey === undefined
+      ? (location.state.__TSR_key ?? location.state.key ?? location.href)
+      : router._visitKey
+  const matches = router._committed
+  const start = router._execution?.start ?? 0
+  const end = router._lifecycleEnd || matches.length
+  const routes = router.routesById as Record<string, AnyRoute>
+  let state = router._focus
+  if (state) {
+    for (const [id, match] of state.active) {
+      const next = matches[match.index]
+      if (
+        state.key === key &&
+        match.index >= start &&
+        match.index < end &&
+        next?.routeId === id &&
+        next.status === 'success' &&
+        !next._notFound
+      ) {
+        continue
+      }
+      state.active.delete(id)
+      const blur = routes[id]?.options.onBlur
+      if (blur) {
+        notifyFocus(blur, match, state.key)
+        if (router._tx !== tx || signal?.aborted) {
+          return
+        }
+      }
+    }
+  }
+  if (key === null) {
+    return
+  }
+  for (let i = start; i < end; i++) {
+    const match = matches[i]!
+    if (match.status !== 'success' || match._notFound) {
+      break
+    }
+    const id = match.routeId
+    const { onFocus, onVisit, onBlur } = routes[id]!.options
+    if (!onFocus && !onVisit && !onBlur) {
+      continue
+    }
+    state ??= router._focus = { key, active: new Map(), visited: new Map() }
+    state.key = key
+    if (state.active.has(id)) {
+      state.active.set(id, match)
+      continue
+    }
+    const slot = router._visitKey === undefined ? location.state.__TSR_index : 0
+    let visited = state.visited.get(slot)
+    if (visited?.key !== key) {
+      visited = { key, routes: new Set() }
+      state.visited.set(slot, visited)
+    }
+    const isFirstFocus = !visited.routes.has(id)
+    if (isFirstFocus) {
+      visited.routes.add(id)
+      if (onVisit) {
+        notifyFocus(onVisit, match, key)
+        if (router._tx !== tx || signal?.aborted) {
+          return
+        }
+      }
+    }
+    if (onBlur || onFocus) {
+      state.active.set(id, match)
+    }
+    if (onFocus) {
+      notifyFocus(onFocus, match, key, isFirstFocus)
+      if (router._tx !== tx || signal?.aborted) {
+        return
+      }
+    }
   }
 }

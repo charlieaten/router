@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Outlet,
   Router,
@@ -837,6 +837,7 @@ it('renders a borrowed ancestor not-found fallback in the child viewport', async
 it('tracks retained child focus across ancestor tab changes and resolves a named owning navigator', async () => {
   const { useIsFocused, useNavigation } =
     await import('../dist/native/esm/index.native.js')
+  const events: Array<string> = []
   function Child() {
     const focused = useIsFocused()
     const navigation = useNavigation()
@@ -856,6 +857,9 @@ it('tracks retained child focus across ancestor tab changes and resolves a named
     getParentRoute: () => root,
     path: '/parent',
     component: Outlet,
+    onVisit: () => events.push('parent visit'),
+    onFocus: () => events.push('parent focus'),
+    onBlur: () => events.push('parent blur'),
     staticData: {
       native: {
         keepActive: true,
@@ -870,6 +874,9 @@ it('tracks retained child focus across ancestor tab changes and resolves a named
     getParentRoute: () => parent,
     path: '/child',
     component: Child,
+    onVisit: () => events.push('child visit'),
+    onFocus: () => events.push('child focus'),
+    onBlur: () => events.push('child blur'),
     staticData: { native: { keepActive: true } },
   })
   const other = createRoute({
@@ -894,6 +901,16 @@ it('tracks retained child focus across ancestor tab changes and resolves a named
   await screen.findByText('Child blurred with owner')
   await act(() => nav.select('main'))
   await screen.findByText('Child focused with owner')
+  expect(events).toEqual([
+    'parent visit',
+    'parent focus',
+    'child visit',
+    'child focus',
+    'parent blur',
+    'child blur',
+    'parent focus',
+    'child focus',
+  ])
   router.history.destroy()
 })
 
@@ -2534,4 +2551,234 @@ it('owner-aware blocked activation cannot commit after a newer navigation wins',
   expect(navigation.getSnapshot().stacks.app).toHaveLength(1)
   expect(navigation.getActiveEntry()!.href).toBe('/activity')
   router.history.destroy()
+})
+
+describe('route focus lifecycle', () => {
+  function setup(tabs = false) {
+    const log: Array<string> = []
+    const relay = { send: vi.fn() }
+    const root = createRootRouteWithContext<{ relay: typeof relay }>()({})
+    let fail = false
+    const venue = createRoute({
+      getParentRoute: () => root,
+      path: 'venue/$id',
+      beforeLoad: ({ params }) => ({ venue: params.id }),
+      loader: () => {
+        if (fail) {
+          throw new Error('try again')
+        }
+        return 'ready'
+      },
+      onVisit: ({ context, params, loaderData, visitKey }) => {
+        context.relay.send(params.id, context.venue, loaderData, visitKey)
+        log.push('visit ' + params.id)
+      },
+      onFocus: ({ params, isFirstFocus }) =>
+        log.push('focus ' + params.id + ' ' + isFirstFocus),
+      onBlur: ({ params }) => log.push('blur ' + params.id),
+      component: () => <p>Venue</p>,
+    })
+    const saved = createRoute({
+      getParentRoute: () => root,
+      path: 'saved',
+      component: () => <p>Saved</p>,
+      onVisit: () => log.push('visit saved'),
+      onFocus: () => log.push('focus saved'),
+      onBlur: () => log.push('blur saved'),
+    })
+    const router = createRouter({
+      context: { relay },
+      routeTree: root.addChildren([venue, saved]),
+      native: tabs
+        ? {
+            rootKind: 'tabs',
+            initialContainer: 'a',
+            containers: {
+              a: { initialHref: '/venue/A', keepActive: true },
+              b: { initialHref: '/saved', keepActive: true },
+            },
+            renderContainer: ({ children }) => (
+              <>
+                {children.map((item) => (
+                  <React.Fragment key={item.key}>{item.content}</React.Fragment>
+                ))}
+              </>
+            ),
+          }
+        : {
+            initialContainer: 'main',
+            containers: {
+              main: { kind: 'stack', initialHref: '/venue/A' },
+              sheet: { initialHref: '/saved', overlay: true },
+            },
+          },
+    })
+    const nav = getNativeNavigation(router)
+    return {
+      router,
+      nav,
+      relay,
+      take: () => log.splice(0),
+      setFail: (value: boolean) => {
+        fail = value
+      },
+    }
+  }
+  it('distinguishes duplicate pushes from reuse and refresh, with the latest typed route context', async () => {
+    const { nav, router, take, relay } = setup()
+    await nav.initialize()
+    expect(take()).toEqual(['visit A', 'focus A true'])
+    expect(relay.send).toHaveBeenCalledWith(
+      'A',
+      'A',
+      'ready',
+      nav.getActiveEntry()!.key,
+    )
+    await router.preloadRoute({ to: '/venue/$id', params: { id: 'B' } })
+    await router.invalidate()
+    await nav.navigate({ href: '/venue/A?page=2', behavior: 'reuse' })
+    expect(take()).toEqual([])
+    await nav.navigate({ href: '/venue/A', behavior: 'push' })
+    expect(take()).toEqual(['blur A', 'visit A', 'focus A true'])
+    await nav.back()
+    expect(take()).toEqual(['blur A', 'focus A false'])
+    await nav.navigate({ href: '/saved', target: 'sheet' })
+    await nav.back()
+    expect(take()).toEqual([
+      'blur A',
+      'visit saved',
+      'focus saved',
+      'blur saved',
+      'focus A false',
+    ])
+    const unblock = nav.block(nav.getActiveEntry()!.key, () => true)
+    await nav.navigate({ href: '/venue/B', behavior: 'replace' })
+    expect(take()).toEqual([])
+    unblock()
+    await nav.navigate({ href: '/venue/B', behavior: 'replace' })
+    expect(take()).toEqual(['blur A', 'visit B', 'focus B true'])
+    router.history.destroy()
+  })
+  it('waits for actual tab selection even when adjacent content renders', async () => {
+    const { nav, router, take } = setup(true)
+    render(<RouterProvider router={router} />)
+    await screen.findByText('Saved')
+    expect(take()).toEqual(['visit A', 'focus A true'])
+    await act(() => nav.select('b'))
+    await act(() => nav.select('a'))
+    await act(() => nav.select('a'))
+    expect(take()).toEqual([
+      'blur A',
+      'visit saved',
+      'focus saved',
+      'blur saved',
+      'focus A false',
+    ])
+    router.history.destroy()
+  })
+  it('waits for successful retry and ignores hidden invalidations', async () => {
+    const { nav, router, take, setFail } = setup()
+    await nav.initialize()
+    take()
+    setFail(true)
+    await nav.navigate({ href: '/venue/B' })
+    expect(take()).toEqual(['blur A'])
+    setFail(false)
+    await router.invalidate()
+    await router.invalidate()
+    expect(take()).toEqual(['visit B', 'focus B true'])
+    router.history.destroy()
+  })
+  it('restores only the first visible visit', async () => {
+    const a = setup()
+    await a.nav.initialize()
+    await a.nav.navigate({ href: '/venue/B' })
+    const state = a.nav.serialize()
+    a.router.history.destroy()
+    const b = setup()
+    await b.nav.restore(state)
+    expect(b.take()).toEqual(['visit B', 'focus B true'])
+    await b.nav.back()
+    expect(b.take()).toEqual(['blur B', 'visit A', 'focus A true'])
+    b.router.history.destroy()
+  })
+})
+
+it('focuses the new destination after a synchronous redirect, skipping abandoned descendants', async () => {
+  const root = createRootRoute()
+  const login = vi.fn()
+  const childVisit = vi.fn()
+  const childFocus = vi.fn()
+  const home = createRoute({ getParentRoute: () => root, path: '/' })
+  const parent = createRoute({
+    getParentRoute: () => root,
+    path: 'restricted',
+    onVisit: () => {
+      void navigation.navigate({ href: '/login', behavior: 'replace' })
+    },
+  })
+  const child = createRoute({
+    getParentRoute: () => parent,
+    path: 'detail',
+    onVisit: childVisit,
+    onFocus: childFocus,
+  })
+  const target = createRoute({
+    getParentRoute: () => root,
+    path: 'login',
+    onFocus: login,
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([home, parent.addChildren([child]), target]),
+  })
+  const navigation = getNativeNavigation(router)
+  await navigation.initialize()
+  await navigation.navigate({ href: '/restricted/detail' })
+  await waitFor(() => expect(login).toHaveBeenCalledTimes(1))
+  expect(childVisit).not.toHaveBeenCalled()
+  expect(childFocus).not.toHaveBeenCalled()
+  router.history.destroy()
+})
+
+it('isolates user errors and blurs with the latest context after reuse', async () => {
+  const error = new Error('analytics')
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const root = createRootRoute()
+    const focus = vi.fn()
+    const blur = vi.fn()
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: 'page/$id',
+      beforeLoad: ({ params }) => ({ current: params.id }),
+      onVisit: () => {
+        throw error
+      },
+      onFocus: focus,
+      onBlur: ({ context }) => {
+        blur(context.current)
+        throw error
+      },
+    })
+    const router = createRouter({
+      routeTree: root.addChildren([
+        createRoute({ getParentRoute: () => root, path: '/' }),
+        page,
+      ]),
+    })
+    const nav = getNativeNavigation(router)
+    await nav.initialize()
+    await nav.navigate({ href: '/page/a', identity: 'same' })
+    await nav.navigate({ href: '/page/b', identity: 'same', behavior: 'reuse' })
+    expect(focus).toHaveBeenCalledTimes(1)
+    await nav.back()
+    expect(blur).toHaveBeenCalledWith('b')
+    await nav.navigate({ href: '/page/c' })
+    expect(focus).toHaveBeenCalledTimes(2)
+    router.history.destroy()
+    expect(blur).toHaveBeenCalledWith('c')
+    expect(report).toHaveBeenCalledWith(error)
+  } finally {
+    report.mockRestore()
+  }
 })

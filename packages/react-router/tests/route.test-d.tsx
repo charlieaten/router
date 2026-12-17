@@ -1344,6 +1344,9 @@ test('when creating a child route with context, search, params, loader, loaderDe
     }),
     loader: () => ({ detailLoader: 'detailResult' }) as const,
     onEnter: (match) => expectTypeOf(match).toMatchTypeOf<TExpectedMatch>(),
+    onVisit: (match) => expectTypeOf(match).toMatchTypeOf<TExpectedMatch>(),
+    onFocus: (match) => expectTypeOf(match).toMatchTypeOf<TExpectedMatch>(),
+    onBlur: (match) => expectTypeOf(match).toMatchTypeOf<TExpectedMatch>(),
     onStay: (match) => expectTypeOf(match).toMatchTypeOf<TExpectedMatch>(),
     onLeave: (match) => expectTypeOf(match).toMatchTypeOf<TExpectedMatch>(),
   })

@@ -298,6 +298,26 @@ type loaderDeps = (opts: { search: TFullSearchSchema }) => Record<string, any>
 - This also runs when a navigation hides a previously active route below an error or not-found boundary, even if the route remains structurally matched.
 - Background reloads update route data without dispatching these lifecycle callbacks.
 
+### `onVisit`, `onFocus` and `onBlur` properties
+
+These optional client handlers receive the typed route match, including
+`params`, `search`, `context`, `loaderData` and a string `visitKey`. A native
+visit belongs to one navigation entry. A browser visit belongs to one
+history entry. Two pushes can therefore visit the same URL independently.
+
+- `onVisit` runs once per route in an entry on its first successful focus.
+- `onFocus` follows `onVisit` and runs again when a retained screen regains
+  focus. Its `isFirstFocus` flag lets you skip an initial refresh.
+- `onBlur` receives the last successfully focused match when it loses focus.
+
+Focus follows the selected navigation path, even if another screen is partly
+visible. Preloads, blocked transitions, server rendering and hidden entries
+do not count. A failed route can receive its first visit after successful
+retry. Reusing an entry with new parameters keeps its identity. Restoring
+a native stack starts fresh and visits only the selected path.
+
+Handlers do not block navigation. Use loaders for data needed before rendering.
+
 ### `onCatch` property
 
 - Type: `(error: unknown) => void` in React and Vue; `(error: Error) => void` in Solid

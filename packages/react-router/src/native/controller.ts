@@ -423,10 +423,17 @@ export function attachNativeNavigation(router: AnyRouter) {
       scopes.get(entry.value)?.activate(previous?.value, change.signal)
       dataCache.publish(entry.value)
     }
+    if (change.signal.aborted) {
+      return
+    }
     project()
     const after = navigation.getActivePath()
     for (const entry of focused) {
       if (!after.some((item) => item.key === entry.key)) {
+        scopes.get(entry.value)?.setFocus(null, change.signal)
+        if (change.signal.aborted) {
+          return
+        }
         emitNativeNavigationEvent(getNativeNavigation(entry.value), {
           type: 'blur',
           target: entry.key,
@@ -434,7 +441,14 @@ export function attachNativeNavigation(router: AnyRouter) {
       }
     }
     for (const entry of after) {
-      if (!focused.some((item) => item.key === entry.key)) {
+      const prior = focused.find((item) => item.key === entry.key)
+      if (prior?.value !== entry.value && !change.signal.aborted) {
+        scopes.get(entry.value)?.setFocus(entry.key, change.signal)
+        if (change.signal.aborted) {
+          return
+        }
+      }
+      if (!prior) {
         emitNativeNavigationEvent(getNativeNavigation(entry.value), {
           type: 'focus',
           target: entry.key,
@@ -567,6 +581,10 @@ export function attachNativeNavigation(router: AnyRouter) {
     destroy() {
       unsubscribeScope?.()
       persistence?.dispose()
+      for (const entry of focused) {
+        scopes.get(entry.value)?.setFocus(null)
+      }
+      focused = []
       navigation.dispose()
       dataCache.clear()
       nativeListeners.get(navigation)?.clear()
