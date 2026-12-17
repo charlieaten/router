@@ -1011,7 +1011,7 @@ export function runRouteLifecycle(
   nextEnd: number,
   owner?: LoadTransaction,
   activation?: { force: true; signal?: AbortSignal },
-): void {
+): boolean | undefined {
   if (router.options.routeLifecycle === 'manual' && !activation?.force) {
     return
   }
@@ -1036,6 +1036,7 @@ export function runRouteLifecycle(
       ]!.options.onLeave?.(committedView(router, match))
     }
   }
+  let hasFocusHandlers = false
   for (const match of matches) {
     if ((owner && router._tx !== owner) || activation?.signal?.aborted) {
       return
@@ -1043,12 +1044,18 @@ export function runRouteLifecycle(
     const route = (router.routesById as Record<string, AnyRoute>)[
       match.routeId
     ]!
+    hasFocusHandlers ||= !!(
+      route.options.onVisit ||
+      route.options.onFocus ||
+      route.options.onBlur
+    )
     route.options[
       previous.some((candidate) => candidate.routeId === match.routeId)
         ? 'onStay'
         : 'onEnter'
     ]?.(match)
   }
+  return hasFocusHandlers
 }
 
 type LightweightRouteMatchResult = [
@@ -1121,6 +1128,13 @@ export interface RouterCore<
    * Zero or undefined means the whole branch participates.
    */
   _lifecycleEnd?: number
+  /** Undefined uses browser history. Null is a prepared or covered native visit. */
+  _visitKey?: string | null
+  _focus?: {
+    key: string
+    active: Map<string, AnyRouteMatch>
+    visited: Map<number, { key: string; routes: Set<string> }>
+  }
   /** Current client load transaction and owner of navigation writes. */
   _tx?: LoadTransaction
   /** Joinable in-flight loader generations keyed by match ID. */

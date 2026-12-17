@@ -1257,6 +1257,20 @@ export interface DefaultUpdatableRouteOptionsExtensions {
 
 export interface UpdatableRouteOptionsExtensions extends DefaultUpdatableRouteOptionsExtensions {}
 
+interface RouteLifecycleOptions<TMatch> {
+  onEnter?: (match: TMatch) => void
+  onStay?: (match: TMatch) => void
+  onLeave?: (match: TMatch) => void
+  /** First successful focus for this route in a navigation entry. */
+  onVisit?: (match: TMatch & { visitKey: string }) => void
+  /** Every successful focus, including the initial visit. */
+  onFocus?: (
+    match: TMatch & { visitKey: string; isFirstFocus: boolean },
+  ) => void
+  /** Last focused match, before another entry gains focus. */
+  onBlur?: (match: TMatch & { visitKey: string }) => void
+}
+
 export interface UpdatableRouteOptions<
   in out TParentRoute extends AnyRoute,
   in out TRouteId,
@@ -1269,7 +1283,25 @@ export interface UpdatableRouteOptions<
   in out TRouteContextFn,
   in out TBeforeLoadFn,
 >
-  extends UpdatableStaticRouteOption, UpdatableRouteOptionsExtensions {
+  extends
+    UpdatableStaticRouteOption,
+    UpdatableRouteOptionsExtensions,
+    RouteLifecycleOptions<
+      RouteMatch<
+        TRouteId,
+        TFullPath,
+        ResolveAllParamsFromParent<TParentRoute, TParams>,
+        ResolveFullSearchSchema<TParentRoute, TSearchValidator>,
+        ResolveLoaderData<TLoaderFn>,
+        ResolveAllContext<
+          TParentRoute,
+          TRouterContext,
+          TRouteContextFn,
+          TBeforeLoadFn
+        >,
+        TLoaderDeps
+      >
+    > {
   /**
    * If true, this route will be matched as case-sensitive
    *
@@ -1308,56 +1340,6 @@ export interface UpdatableRouteOptions<
   >
   onCatch?: (error: ErrorBoundaryTypes['error']) => void
   onError?: (err: any) => void
-  // These functions are called as route matches are loaded, stick around and leave the active
-  // matches
-  onEnter?: (
-    match: RouteMatch<
-      TRouteId,
-      TFullPath,
-      ResolveAllParamsFromParent<TParentRoute, TParams>,
-      ResolveFullSearchSchema<TParentRoute, TSearchValidator>,
-      ResolveLoaderData<TLoaderFn>,
-      ResolveAllContext<
-        TParentRoute,
-        TRouterContext,
-        TRouteContextFn,
-        TBeforeLoadFn
-      >,
-      TLoaderDeps
-    >,
-  ) => void
-  onStay?: (
-    match: RouteMatch<
-      TRouteId,
-      TFullPath,
-      ResolveAllParamsFromParent<TParentRoute, TParams>,
-      ResolveFullSearchSchema<TParentRoute, TSearchValidator>,
-      ResolveLoaderData<TLoaderFn>,
-      ResolveAllContext<
-        TParentRoute,
-        TRouterContext,
-        TRouteContextFn,
-        TBeforeLoadFn
-      >,
-      TLoaderDeps
-    >,
-  ) => void
-  onLeave?: (
-    match: RouteMatch<
-      TRouteId,
-      TFullPath,
-      ResolveAllParamsFromParent<TParentRoute, TParams>,
-      ResolveFullSearchSchema<TParentRoute, TSearchValidator>,
-      ResolveLoaderData<TLoaderFn>,
-      ResolveAllContext<
-        TParentRoute,
-        TRouterContext,
-        TRouteContextFn,
-        TBeforeLoadFn
-      >,
-      TLoaderDeps
-    >,
-  ) => void
   headers?: (
     ctx: AssetFnContextOptions<
       TRouteId,

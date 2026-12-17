@@ -279,3 +279,36 @@ describe('callbacks', () => {
     })
   })
 })
+
+it('uses browser entry identity for visits, including params and history traversal', async () => {
+  const events: Array<string> = []
+  const root = new BaseRootRoute({})
+  const page = new BaseRoute({
+    getParentRoute: () => root,
+    path: 'page/$id',
+    onVisit: ({ params }) => events.push('visit ' + params.id),
+    onFocus: ({ params, isFirstFocus }) =>
+      events.push('focus ' + params.id + ' ' + isFirstFocus),
+    onBlur: ({ params }) => events.push('blur ' + params.id),
+  })
+  const history = createMemoryHistory({ initialEntries: ['/page/a'] })
+  const router = createTestRouter({
+    routeTree: root.addChildren([page]),
+    history,
+    isServer: false,
+  })
+  await router.load()
+  await router.invalidate()
+  await router.navigate({ to: '/page/$id', params: { id: 'b' } })
+  history.back()
+  await router.load()
+  expect(events).toEqual([
+    'visit a',
+    'focus a true',
+    'blur a',
+    'visit b',
+    'focus b true',
+    'blur b',
+    'focus a false',
+  ])
+})
