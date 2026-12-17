@@ -22,7 +22,7 @@ import { Matches } from './Matches'
 import { RouterContextProvider } from './RouterProviderShared'
 import { nativeOutletContext } from './native/outlet-context'
 import { VisitProvider } from './native/visit'
-import { NativeStack } from './native/stack'
+import { NativeStack, StackScreenContent } from './native/stack'
 import { useRetained } from './native/use-retained'
 import {
   emitNativeNavigationEvent,
@@ -103,7 +103,7 @@ function BranchStack({
           }}
           onDismiss={forget}
         >
-          {item.content}
+          <StackScreenContent>{item.content}</StackScreenContent>
           <Stack.HeaderConfig hidden />
         </Stack.Screen>
       ))}

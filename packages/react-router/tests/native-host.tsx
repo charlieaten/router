@@ -3,8 +3,14 @@ import * as React from 'react'
 export const Platform = { OS: 'ios' }
 export const modalInstances = new Set<symbol>()
 
-export function View({ children }: { children?: React.ReactNode }) {
-  return <div>{children}</div>
+export function View({
+  children,
+  collapsable,
+}: {
+  children?: React.ReactNode
+  collapsable?: boolean
+}) {
+  return <div data-collapsable={collapsable}>{children}</div>
 }
 export function Text({ children }: { children?: React.ReactNode }) {
   return <span>{children}</span>

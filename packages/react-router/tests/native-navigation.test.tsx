@@ -37,7 +37,12 @@ it('renders Android stack header configs after the screen content', async () => 
   const home = createRoute({
     getParentRoute: () => root,
     path: '/',
-    component: () => <p>Stack home</p>,
+    component: () => (
+      <>
+        <p>Stack home</p>
+        <p>Second view</p>
+      </>
+    ),
   })
   const router = createRouter({
     routeTree: root.addChildren([home]),
@@ -54,6 +59,9 @@ it('renders Android stack header configs after the screen content', async () => 
   expect(headers).toHaveLength(2)
   for (const header of headers) {
     expect(header.parentElement?.lastElementChild).toBe(header)
+    expect(
+      header.previousElementSibling?.getAttribute('data-collapsable'),
+    ).toBe('false')
   }
   router.history.destroy()
 })
