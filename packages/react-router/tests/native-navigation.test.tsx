@@ -1452,6 +1452,64 @@ it('keeps the background page of a sheet active across normal pushes without kee
   router.history.destroy()
 })
 
+it('keeps the preceding page active while a transparent modal overlays a custom stack', async () => {
+  const root = createRootRoute({ component: Outlet })
+  const subscribe = vi.fn()
+  const unsubscribe = vi.fn()
+  const map = createRoute({
+    getParentRoute: () => root,
+    path: '/',
+    component: function MapPage() {
+      React.useEffect(() => {
+        subscribe()
+        return unsubscribe
+      }, [])
+      return <h1>Map</h1>
+    },
+  })
+  const editor = createRoute({
+    getParentRoute: () => root,
+    path: '/editor',
+    component: () => <h1>Editor</h1>,
+  })
+  const picker = createRoute({
+    getParentRoute: () => root,
+    path: '/picker',
+    staticData: { native: { presentation: 'transparentModal' } },
+    component: () => <h1>Picker</h1>,
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([map, editor, picker]),
+    native: {
+      initialContainer: 'main',
+      containers: { main: { initialHref: '/' } },
+      renderStack: ({ children }) => (
+        <>
+          {children.map((item) => (
+            <section key={item.key}>{item.content}</section>
+          ))}
+        </>
+      ),
+    },
+  })
+  render(<RouterProvider router={router} />)
+  await screen.findByText('Map')
+  await act(() => router.navigate({ to: '/editor' }))
+  await act(() => router.navigate({ to: '/picker' }))
+  expect(screen.getByText('Picker')).toBeTruthy()
+  expect(unsubscribe).not.toHaveBeenCalled()
+  await act(() => getNativeNavigation(router).back())
+  expect(screen.getByRole('heading', { name: 'Editor' })).toBeTruthy()
+  expect(subscribe).toHaveBeenCalledTimes(1)
+
+  await act(() => router.navigate({ to: '/picker' }))
+  await act(() => router.navigate({ to: '/editor', stackBehavior: 'push' }))
+  expect(unsubscribe).toHaveBeenCalledTimes(1)
+  await act(() => getNativeNavigation(router).back())
+  expect(subscribe).toHaveBeenCalledTimes(2)
+  router.history.destroy()
+})
+
 it('groups consecutive sheet visits with their page and restores each independent draft', async () => {
   const root = createRootRoute({ component: Outlet })
   const review = createRoute({

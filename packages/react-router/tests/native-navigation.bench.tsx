@@ -157,16 +157,20 @@ for (const count of [6, 50, 500]) {
   })
 }
 
-for (const count of [10, 100]) {
-  for (const sheets of [false, true]) {
-    test(`custom stack rendering with ${count} ${sheets ? 'mixed page/sheet' : 'page'} visits`, async ({
-      bench,
-    }) => {
+for (const count of [2, 10, 100]) {
+  for (const sheets of count === 2 ? [false] : [false, true]) {
+    const picker = count === 2
+    const name = picker
+      ? 'transparent picker push/back over two pages'
+      : `custom stack rendering with ${count} ${sheets ? 'mixed page/sheet' : 'page'} visits`
+    test(name, async ({ bench }) => {
+      Object.assign(window, { scrollTo: () => {} })
       const React = await import('react')
       const { act, render } = await import('@testing-library/react')
       const native = await import('../dist/native/esm/index.native.js')
       const controller = await import('../dist/native/esm/native/controller.js')
       const root = native.createRootRoute({ component: native.Outlet })
+      let subscriptions = 0
       const page = native.createRoute({
         getParentRoute: () => root,
         path: '/page/$id',
@@ -182,12 +186,19 @@ for (const count of [10, 100]) {
             },
           },
         },
-        component: () => React.createElement('p', null, 'Page'),
+        component: function Page() {
+          React.useEffect(() => {
+            subscriptions++
+          }, [])
+          return React.createElement('p', null, 'Page')
+        },
       })
       const sheet = native.createRoute({
         getParentRoute: () => root,
         path: '/sheet/$id',
-        staticData: { native: { presentation: 'formSheet' } },
+        staticData: {
+          native: { presentation: picker ? 'transparentModal' : 'formSheet' },
+        },
         component: () => React.createElement('p', null, 'Sheet'),
       })
       let renders = 0
@@ -228,12 +239,20 @@ for (const count of [10, 100]) {
       const view = render(
         React.createElement(native.RouterProvider, { router }),
       )
+      let cycles = 0
       const tick = async () => {
-        await act(() => navigation.navigate({ href: '/page/author' }))
+        await act(() =>
+          navigation.navigate({
+            href: picker ? '/sheet/picker' : '/page/author',
+          }),
+        )
         await act(() => navigation.back())
+        cycles++
       }
       await tick()
       const before = renders
+      const initialSubscriptions = subscriptions
+      cycles = 0
       const result = await bench(
         'native provider + custom stack push/back',
         tick,
@@ -244,6 +263,9 @@ for (const count of [10, 100]) {
         JSON.stringify({
           count,
           sheets,
+          reconnectsPerCycle: picker
+            ? (subscriptions - initialSubscriptions) / cycles
+            : undefined,
           name: result.name,
           meanMs: result.latency.mean,
           hz: result.throughput.mean,
