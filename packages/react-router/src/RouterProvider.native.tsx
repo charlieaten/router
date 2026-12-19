@@ -301,11 +301,15 @@ function NativeContainer({
     if (CustomStack) {
       const entries = state.stacks[id]!
       const options = entries.map(getScreenOptions)
-      // A sheet shares its preceding native page slot. Keep the last two page
-      // groups renderable for native pushes/pops, not just two logical visits.
+      // Sheets and transparent modals share their host page. Keep the last
+      // two page groups renderable for native pushes and pops.
       let page = -1
       const pages = options.map((option) => {
-        if (page < 0 || option.presentation !== 'formSheet') {
+        if (
+          page < 0 ||
+          (option.presentation !== 'formSheet' &&
+            option.presentation !== 'transparentModal')
+        ) {
           page++
         }
         return page
