@@ -1478,8 +1478,14 @@ it('keeps the preceding page active while a transparent modal overlays a custom 
     staticData: { native: { presentation: 'transparentModal' } },
     component: () => <h1>Picker</h1>,
   })
+  const confirm = createRoute({
+    getParentRoute: () => root,
+    path: '/confirm',
+    staticData: { native: { presentation: 'transparentModal' } },
+    component: () => <h1>Confirm</h1>,
+  })
   const router = createRouter({
-    routeTree: root.addChildren([map, editor, picker]),
+    routeTree: root.addChildren([map, editor, picker, confirm]),
     native: {
       initialContainer: 'main',
       containers: { main: { initialHref: '/' } },
@@ -1503,9 +1509,15 @@ it('keeps the preceding page active while a transparent modal overlays a custom 
   expect(subscribe).toHaveBeenCalledTimes(1)
 
   await act(() => router.navigate({ to: '/picker' }))
+  await act(() => router.navigate({ to: '/confirm' }))
+  expect(screen.getByRole('heading', { name: 'Confirm' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Editor' })).toBeTruthy()
+  expect(unsubscribe).not.toHaveBeenCalled()
+
   await act(() => router.navigate({ to: '/editor', stackBehavior: 'push' }))
   expect(unsubscribe).toHaveBeenCalledTimes(1)
   await act(() => getNativeNavigation(router).back())
+  expect(screen.getByRole('heading', { name: 'Confirm' })).toBeTruthy()
   expect(subscribe).toHaveBeenCalledTimes(2)
   router.history.destroy()
 })
