@@ -16,6 +16,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   useBlocker,
   useNavigate,
   useNavigation,
@@ -2851,4 +2852,63 @@ it('isolates user errors and blurs with the latest context after reuse', async (
   } finally {
     report.mockRestore()
   }
+})
+
+it('presents a slow tab component without committing its visit early', async () => {
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const root = createRootRoute({ component: Outlet })
+  const home = createRoute({
+    getParentRoute: () => root,
+    path: '/',
+    component: () => <div>Map</div>,
+  })
+  const saved = createRoute({
+    getParentRoute: () => root,
+    path: '/saved',
+    pendingMs: 40,
+    pendingMinMs: 0,
+    pendingComponent: () => <div>Loading saved places</div>,
+    component: lazyRouteComponent(async () => {
+      await waiting
+      return { default: () => <div>Archive</div> }
+    }),
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([home, saved]),
+    native: {
+      initialContainer: 'map',
+      containers: {
+        map: { initialHref: '/' },
+        saved: { initialHref: '/saved' },
+      },
+    },
+  })
+  const navigation = getNativeNavigation(router)
+  render(<RouterProvider router={router} />)
+  await screen.findByText('Map')
+  let visit!: Promise<boolean>
+  await act(async () => {
+    visit = navigation.select('saved')
+  })
+  expect(screen.queryByText('Loading saved places')).toBeNull()
+  await screen.findByText('Loading saved places')
+  expect(navigation.getActiveEntry()?.href).toBe('/')
+  await act(async () => {
+    await navigation.select('map')
+    await visit
+  })
+  expect(screen.queryByText('Loading saved places')).toBeNull()
+  await act(async () => {
+    visit = navigation.select('saved')
+  })
+  await screen.findByText('Loading saved places')
+  await act(async () => {
+    release()
+    await visit
+  })
+  await screen.findByText('Archive')
+  expect(screen.queryByText('Loading saved places')).toBeNull()
 })

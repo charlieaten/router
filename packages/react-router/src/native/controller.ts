@@ -9,6 +9,7 @@ import {
   projectRouterExecution,
 } from '@tanstack/router-core/execution-scope'
 import { Router } from '../routerShared'
+import { beginPreview, previewVisit } from './pending'
 import { createNavigationPersistence } from './persistence'
 import type { RouterHistory } from '@tanstack/history'
 import type * as React from 'react'
@@ -251,6 +252,7 @@ export function attachNativeNavigation(router: AnyRouter) {
             : undefined,
       }
     },
+    onPrepareNavigation: beginPreview,
     async prepare(entry, signal) {
       const parent = entry.parent
       const ownerNavigation = parent?.navigator ?? navigation
@@ -295,10 +297,20 @@ export function attachNativeNavigation(router: AnyRouter) {
       dataCache.hydrate(scoped)
       invalidates.set(scoped, scoped.invalidate)
       scopes.set(scoped, scope)
+      controllers.set(scoped, ownerNavigation)
       entryOwners.set(scoped, entry)
       try {
-        await scope.load(signal)
-        controllers.set(scoped, ownerNavigation)
+        const restore = previewVisit(
+          ownerNavigation,
+          entry.container,
+          scoped,
+          signal,
+        )
+        try {
+          await scope.load(signal)
+        } finally {
+          restore?.()
+        }
         scoped.subscribe('onResolved', () => {
           if (presented.has(scoped)) {
             dataCache.publish(scoped)
@@ -1039,6 +1051,8 @@ export function subscribeNativeNavigationEvent(
 }
 
 export interface NativeContainerRenderProps {
+  /** Requested tab for the bar while the selected content remains visible. */
+  pendingTarget?: string
   id: string
   kind: 'stack' | 'tabs' | 'drawer' | 'custom'
   selected: string

@@ -168,3 +168,79 @@ it('forwards failures from the existing middleware to Connect', async () => {
     await server.end()
   }
 })
+
+it('splits the screen while keeping navigation metadata and loaders eager', async () => {
+  const f = await fixture()
+  await f.write(
+    'place',
+    "{component:()=> 'heavy screen',loader:()=> 'data',staticData:{native:{title:'Place'}}}",
+  )
+  const config = await withTanStackRouter(
+    {
+      resolver: {
+        resolveRequest: vi.fn(
+          (ctx, _name: string | undefined, _platform: string) =>
+            ctx.resolveRequest(),
+        ),
+      },
+    },
+    {
+      root: f.root,
+      config: { ...f.config, autoCodeSplitting: true },
+      watch: false,
+    },
+  )
+  const ctx = {
+    originModulePath: f.config.generatedRouteTree,
+    resolveRequest: () => ({
+      type: 'sourceFile',
+      filePath: path.join(f.routesDirectory, 'place.tsx'),
+    }),
+  }
+  const resolve = config.resolver.resolveRequest
+  const ref = resolve(ctx, './routes/place', 'android')
+  const source = await readFile(ref.filePath, 'utf8')
+  expect(source).toContain('Place')
+  expect(source).toContain('data')
+  expect(source).not.toContain('heavy screen')
+  const specifier = source.match(/import\(['"]([^'"]+)/)![1]
+  const screen = resolve(
+    { ...ctx, originModulePath: ref.filePath },
+    specifier,
+    'android',
+  )
+  expect(await readFile(screen.filePath, 'utf8')).toContain('heavy screen')
+})
+
+it('respects an eager parent without disabling component splitting on its children', async () => {
+  const f = await fixture()
+  await f.write('saved', "{codeSplitGroupings:[], component:()=> 'tabs'}")
+  await f.write('saved.archive', "{component:()=> 'archive'}")
+  const config = await withTanStackRouter(
+    {
+      resolver: {
+        resolveRequest: (_ctx: unknown, name: string, _platform: string) => ({
+          type: 'sourceFile',
+          filePath: path.join(f.routesDirectory, name + '.tsx'),
+        }),
+      },
+    },
+    {
+      root: f.root,
+      config: { ...f.config, autoCodeSplitting: true },
+      watch: false,
+    },
+  )
+  const readRoute = (name: string) =>
+    readFile(
+      config.resolver.resolveRequest(
+        { originModulePath: f.config.generatedRouteTree },
+        name,
+        'android',
+      ).filePath,
+      'utf8',
+    )
+  expect(await readRoute('saved')).toContain('tabs')
+  expect(await readRoute('saved')).not.toContain('lazyRouteComponent')
+  expect(await readRoute('saved.archive')).toContain('lazyRouteComponent')
+})

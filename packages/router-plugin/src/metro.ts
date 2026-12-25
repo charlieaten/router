@@ -1,6 +1,7 @@
 import path from 'node:path'
 import chokidar from 'chokidar'
 import { Generator } from '@tanstack/router-generator'
+import { metroSplitter } from './metro-split'
 import { getConfig } from './core/config'
 import type { GeneratorEvent } from '@tanstack/router-generator'
 import type { Config } from './core/config'
@@ -19,6 +20,9 @@ interface MetroServer {
   end: () => Promise<void>
 }
 interface MetroConfig {
+  resolver?: {
+    resolveRequest?: ReturnType<typeof metroSplitter>['resolveRequest']
+  }
   watchFolders?: Array<string>
   server?: {
     enhanceMiddleware?: (
@@ -42,10 +46,26 @@ export async function withTanStackRouter<T extends object>(
     typeof options.config === 'function' ? options.config() : options.config
   const userConfig = getConfig(inline ?? {}, root)
   const generator = new Generator({ root, config: userConfig })
-  if (options.initialGenerate !== false) {
-    await generator.run()
-  }
   const metroConfig = config as T & MetroConfig
+  const splitter = userConfig.autoCodeSplitting
+    ? metroSplitter(root, metroConfig.resolver?.resolveRequest)
+    : undefined
+  if (splitter) {
+    config = {
+      ...config,
+      resolver: {
+        ...metroConfig.resolver,
+        resolveRequest: splitter.resolveRequest,
+      },
+    }
+  }
+  const run = async (event?: GeneratorEvent) => {
+    await generator.run(event)
+    splitter?.generate(generator.getRoutesByFileMap().keys())
+  }
+  if (options.initialGenerate !== false) {
+    await run()
+  }
   if (!(options.watch ?? process.env.NODE_ENV !== 'production')) {
     return config
   }
@@ -71,7 +91,7 @@ export async function withTanStackRouter<T extends object>(
             return
           }
           // Use the generator's own queue directly once the watcher is ready.
-          pending = generator.run(event)
+          pending = run(event)
           void pending.catch((error: unknown) =>
             console.error('[TanStack Router/Metro]', error),
           )

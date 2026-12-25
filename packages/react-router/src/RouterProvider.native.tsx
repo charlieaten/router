@@ -18,6 +18,9 @@ import {
   Stack,
   Tabs,
 } from 'react-native-screens'
+import { surfaces } from './native/pending'
+import { renderPending } from './MatchShared'
+import { matchContext } from './matchContext'
 import { Matches } from './Matches'
 import { RouterContextProvider } from './RouterProviderShared'
 import { nativeOutletContext } from './native/outlet-context'
@@ -31,6 +34,7 @@ import {
   getNativeNavigation,
   getScreenOptions,
 } from './native/controller'
+import type { Preview } from './native/pending'
 import type { RouterProps } from './RouterProviderShared'
 import type { StackHostOptions } from './native/stack'
 import type { AnyRouter, RegisteredRouter } from '@tanstack/router-core'
@@ -248,7 +252,46 @@ function standardParams(router: AnyRouter, name: string, values?: object) {
   }
 }
 
-function NativeContainer({
+function PendingBody({
+  fallback,
+}: {
+  fallback: NonNullable<Preview['fallback']>
+}) {
+  const { router, routeId, acknowledge } = fallback
+  React.useLayoutEffect(() => {
+    acknowledge(true)
+  }, [acknowledge])
+  return (
+    <RouterContextProvider router={router}>
+      <matchContext.Provider value={routeId}>
+        {renderPending(router, router.routesById[routeId])}
+      </matchContext.Provider>
+    </RouterContextProvider>
+  )
+}
+
+function NativeContainer(props: React.ComponentProps<typeof ContainerContent>) {
+  if (!props.id || props.navigation.getChildren(props.id).length) {
+    return <ContainerContent {...props} />
+  }
+  const fallback =
+    props.preview?.container === props.id ? props.preview.fallback : undefined
+  return (
+    <>
+      <React.Activity mode={fallback ? 'hidden' : 'visible'}>
+        <ContainerContent {...props} />
+      </React.Activity>
+      {fallback && (
+        <View style={{ flex: 1 }}>
+          <PendingBody fallback={fallback} />
+        </View>
+      )}
+    </>
+  )
+}
+
+function ContainerContent({
+  preview,
   id,
   router,
   config = router.options.native!,
@@ -257,6 +300,7 @@ function NativeContainer({
   selected,
   onError,
 }: {
+  preview?: Preview
   id?: string
   config?: NonNullable<AnyRouter['options']['native']>
   router: AnyRouter
@@ -389,6 +433,7 @@ function NativeContainer({
     return (
       <NativeContainer
         id={children[0]}
+        preview={preview}
         config={config}
         router={router}
         navigation={navigation}
@@ -398,7 +443,13 @@ function NativeContainer({
       />
     )
   }
-  const selectedChild = id ? state.selectedChildren[id]! : state.selected
+  const target =
+    preview && children.includes(preview.container)
+      ? preview.container
+      : undefined
+  const selectedChild =
+    (preview?.fallback && target) ||
+    (id ? state.selectedChildren[id]! : state.selected)
   const kind = (id ? definitions[id]?.kind : config.rootKind) ?? 'tabs'
   const ordered =
     kind === 'stack'
@@ -424,6 +475,7 @@ function NativeContainer({
     content: (
       <NativeContainer
         id={key}
+        preview={preview}
         config={config}
         router={router}
         navigation={navigation}
@@ -502,6 +554,7 @@ function NativeContainer({
     },
     kind,
     selected: selectedChild,
+    pendingTarget: target,
     children: items,
     onSelect: (key) => {
       void navigation.select(key).catch(onError)
@@ -725,6 +778,23 @@ function NavigationSurface({
   config: NonNullable<AnyRouter['options']['native']>
   selected?: boolean
 }) {
+  const [preview, setPreview] = React.useState<Preview>()
+  React.useLayoutEffect(() => {
+    if (!selected) {
+      return
+    }
+    const custom = !!config.renderContainer
+    surfaces.set(navigation, (value) => {
+      // Screens tracks native selection provenance. Do not echo the previous
+      // tab with the new request number while its content is still visible.
+      if (custom || !value || value.fallback) {
+        setPreview(value)
+      }
+    })
+    return () => {
+      surfaces.delete(navigation)
+    }
+  }, [navigation, selected, config.renderContainer])
   const state = React.useSyncExternalStore(
     navigation.subscribe,
     navigation.getSnapshot,
@@ -769,6 +839,7 @@ function NavigationSurface({
   return (
     <View style={{ flex: 1 }}>
       <NativeContainer
+        preview={preview}
         router={router}
         config={config}
         navigation={navigation}

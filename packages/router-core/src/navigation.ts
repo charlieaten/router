@@ -83,6 +83,8 @@ export interface NavigationOptions<T> {
   maxRestoreEntries?: number
   maxSnapshotBytes?: number
   onError?: (error: unknown) => void
+  /** Observe foreground preparation only. Release the preview before checking blockers. */
+  onPrepareNavigation?: (signal: AbortSignal) => () => void
   prepare: (
     entry: Omit<NavigationEntry<T>, 'value' | 'navigator'> & {
       parent?: NavigationEntry<T>
@@ -539,6 +541,7 @@ function createNavigator<T>(
     historyAction: HistoryAction | (() => HistoryAction) = action === 'back'
       ? 'BACK'
       : 'REPLACE',
+    foreground = action === 'navigate' || action === 'select',
   ): Promise<boolean> {
     if (disposed || (parent && !live())) {
       return false
@@ -553,7 +556,15 @@ function createNavigator<T>(
       if (transaction.signal.aborted) {
         return false
       }
-      const planned = await plan(transaction.signal, created)
+      const finish = foreground
+        ? options.onPrepareNavigation?.(transaction.signal)
+        : undefined
+      let planned
+      try {
+        planned = await plan(transaction.signal, created)
+      } finally {
+        finish?.()
+      }
       if (transaction.signal.aborted) {
         return false
       }
@@ -1140,8 +1151,12 @@ function createNavigator<T>(
     async initialize(target?: string): Promise<boolean> {
       if (target !== undefined) {
         getContainer(target)
-        return transact('select', (signal, created) =>
-          ensure(snapshot, target, signal, created),
+        return transact(
+          'select',
+          (signal, created) => ensure(snapshot, target, signal, created),
+          false,
+          'REPLACE',
+          false,
         )
       }
       return top()
