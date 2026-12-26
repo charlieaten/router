@@ -96,6 +96,8 @@ When a host is the direct stack child of an iOS Screens split column, Screens
 automatically opts into its native column navigation.
 
 Registered overlay containers use Screens `FormSheet` by default.
+Set screen options directly on a route with `native: { presentation: 'formSheet', keepActive: true }`. Each visit merges the matched routes' options from parent to child. Child values replace parent values at the top level. Router-wide navigator configuration stays on `createRouter({ native })`.
+
 `presentation: 'pageSheet'` opts into Screens `PageSheet`: UIKit presents a page
 sheet on iOS, and Android presents a bottom sheet. Plain `'modal'` also uses
 `PageSheet` on iOS unless the route supplies React Native `modal` props. On iOS,

@@ -62,3 +62,5 @@ export const AppState = {
   currentState: 'active',
   addEventListener: () => ({ remove() {} }),
 }
+
+export const StyleSheet = { absoluteFill: { position: 'absolute', inset: 0 } }

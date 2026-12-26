@@ -4,7 +4,7 @@ import { getVenue } from '../data'
 import { VenueDetail } from '../ui/venue-detail'
 
 export const Route = createFileRoute('/venues/$venueId')({
-  staticData: { native: { title: 'Fieldnotes' } },
+  native: { title: 'Fieldnotes' },
   validateSearch: z.object({
     section: z.enum(['menu', 'reviews']).default('menu'),
   }),

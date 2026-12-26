@@ -64,8 +64,6 @@ export interface NativeNavigationContainer extends NavigationContainer {
 }
 
 export type NativeNavigatorOptions = {
-  layout?: React.ComponentType
-
   initialLocation?: NavigationRequest
 } & Pick<
   NativeNavigationOptions,
@@ -100,15 +98,13 @@ export interface NativeScreenOptions {
     | 'containedModal'
     | 'containedTransparentModal'
     | 'containedModalReplacingContent'
+  /** Keep this visit active when unfocused. Child visits decide independently. */
   keepActive?: boolean
 }
 
 declare module '@tanstack/router-core' {
   interface RouterOptionsExtensions {
     native?: NativeNavigationOptions
-  }
-  interface StaticDataRouteOption {
-    native?: NativeScreenOptions
   }
   interface NavigateOptionExtensions {
     target?: string
@@ -146,13 +142,18 @@ export function getNativeNavigation(router: AnyRouter) {
 }
 
 export function getScreenOptions(entry: NativeEntry): NativeScreenOptions {
-  return Object.assign(
-    {},
-    ...entry.value.state.matches.map(
-      (match) =>
-        entry.value.routesById[match.routeId]?.options.staticData?.native,
-    ),
-  )
+  const options: NativeScreenOptions = {}
+  const { matches } = entry.value.state
+  for (const match of matches) {
+    const native = entry.value.routesById[match.routeId]?.options.native
+    if (native) {
+      Object.assign(options, native)
+      if (native.keepActive !== undefined && match !== matches.at(-1)) {
+        delete options.keepActive
+      }
+    }
+  }
+  return options
 }
 
 export function getEntryNavigatorOptions(

@@ -3,7 +3,7 @@ import { listVenues } from '../data'
 import { VenueList } from '../ui/venue-list'
 
 export const Route = createFileRoute('/_tabs/search')({
-  staticData: { native: { title: 'Search' } },
+  native: { title: 'Search' },
   loader: ({ abortController }) =>
     listVenues({ signal: abortController.signal }),
   component: Search,

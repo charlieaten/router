@@ -269,7 +269,7 @@ export type {
 } from './route'
 
 export { createRouter } from './router.native'
-export { Router } from './router.native'
+export { Router, type NativeRouteOptions } from './router.native'
 
 export { lazyFn, SearchParamError } from '@tanstack/router-core'
 

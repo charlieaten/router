@@ -24,6 +24,7 @@ import {
 } from '../dist/native/esm/index.native.js'
 import { getNativeNavigation } from '../dist/native/esm/native/controller.js'
 import { stack } from '../dist/native/esm/stack.native.js'
+import { tabs, useTabProps } from '../dist/native/esm/tabs.native.js'
 import { Platform, modalInstances } from './native-host'
 import type { NativeScreenOptions } from '../dist/native/esm/index.native.js'
 
@@ -78,7 +79,7 @@ it('releases closed Android modal hosts without waiting for an iOS-only dismissa
   const modal = createRoute({
     getParentRoute: () => root,
     path: '/modal',
-    staticData: { native: { presentation: 'modal' } },
+    native: { presentation: 'modal' },
     component: () => <p>Modal</p>,
   })
   const router = createRouter({
@@ -118,7 +119,7 @@ it.each([
     const overlay = createRoute({
       getParentRoute: () => root,
       path: '/overlay',
-      staticData: { native: { presentation } satisfies NativeScreenOptions },
+      native: { presentation } satisfies NativeScreenOptions,
       component: () => <p>Overlay content</p>,
     })
     const router = createRouter({
@@ -674,7 +675,7 @@ it('renders repeated parent visits with independent child stacks and one ancesto
   router.history.destroy()
 })
 
-it.each(['outlet', 'layout', 'explicit'])(
+it.each(['outlet', 'explicit'])(
   'keeps the accepted navigator factory with %s rendering',
   async (mode) => {
     const factory = vi.fn(() => ({
@@ -699,17 +700,7 @@ it.each(['outlet', 'layout', 'explicit'])(
               </section>
             )
           : undefined,
-      navigator:
-        mode === 'outlet'
-          ? factory
-          : Object.assign(factory, {
-              layout: () => (
-                <section>
-                  Parent layout
-                  <Outlet />
-                </section>
-              ),
-            }),
+      navigator: factory,
     })
     const child = createRoute({
       getParentRoute: () => parent,
@@ -725,11 +716,7 @@ it.each(['outlet', 'layout', 'explicit'])(
     const childElement = await screen.findByText('Componentless child')
     if (mode !== 'outlet') {
       expect(
-        screen
-          .getByText(
-            mode === 'explicit' ? 'Explicit component' : 'Parent layout',
-          )
-          .contains(childElement),
+        screen.getByText('Explicit component').contains(childElement),
       ).toBe(true)
     }
     await act(() => router.invalidate())
@@ -821,13 +808,14 @@ it('renders a borrowed ancestor not-found fallback in the child viewport', async
   const parent = createRoute({
     getParentRoute: () => root,
     path: '/parent',
+
+    notFoundComponent: () => <p>Missing child</p>,
     component: () => (
       <div>
         <p>Parent shell</p>
         <Outlet />
       </div>
     ),
-    notFoundComponent: () => <p>Missing child</p>,
     navigator: {
       initialContainer: 'child',
       containers: { child: { initialHref: '/parent/child' } },
@@ -880,15 +868,12 @@ it('tracks retained child focus across ancestor tab changes and resolves a named
     onVisit: () => events.push('parent visit'),
     onFocus: () => events.push('parent focus'),
     onBlur: () => events.push('parent blur'),
+
     navigator: {
       initialContainer: 'feed',
       containers: { feed: { initialHref: '/parent/child' } },
     },
-    staticData: {
-      native: {
-        keepActive: true,
-      },
-    },
+    native: { keepActive: true },
   })
   const child = createRoute({
     getParentRoute: () => parent,
@@ -897,7 +882,7 @@ it('tracks retained child focus across ancestor tab changes and resolves a named
     onVisit: () => events.push('child visit'),
     onFocus: () => events.push('child focus'),
     onBlur: () => events.push('child blur'),
-    staticData: { native: { keepActive: true } },
+    native: { keepActive: true },
   })
   const other = createRoute({
     getParentRoute: () => root,
@@ -1021,6 +1006,7 @@ it('reports Back availability for the owning visit rather than a deeper child na
   const parent = createRoute({
     getParentRoute: () => root,
     path: '/parent',
+
     component: function BackParent() {
       return (
         <div>
@@ -1112,7 +1098,7 @@ it('hosts a standard navigator with cancellable events and visit-owned child sta
     screenOptions: ({ route }) => ({ title: route.name }),
     listeners: {
       tabPress: (event) => {
-        events.push(event.target!)
+        events.push(event.target)
         if (event.target === 'post') {
           event.preventDefault()
         }
@@ -1292,7 +1278,7 @@ it('keeps an outgoing sheet renderable until native dismissal completes', async 
   const sheet = createRoute({
     getParentRoute: () => root,
     path: '/sheet',
-    staticData: { native: { presentation: 'formSheet' } },
+    native: { presentation: 'formSheet' },
     component: () => <p>Retained outgoing sheet</p>,
   })
   const router = createRouter({
@@ -1389,7 +1375,7 @@ it('keeps the background page of a sheet active across normal pushes without kee
   const comments = createRoute({
     getParentRoute: () => root,
     path: '/reviews/$id/comments',
-    staticData: { native: { presentation: 'formSheet' } },
+    native: { presentation: 'formSheet' },
     component: Comments,
   })
   const author = createRoute({
@@ -1475,13 +1461,13 @@ it('keeps the preceding page active while a transparent modal overlays a custom 
   const picker = createRoute({
     getParentRoute: () => root,
     path: '/picker',
-    staticData: { native: { presentation: 'transparentModal' } },
+    native: { presentation: 'transparentModal' },
     component: () => <h1>Picker</h1>,
   })
   const confirm = createRoute({
     getParentRoute: () => root,
     path: '/confirm',
-    staticData: { native: { presentation: 'transparentModal' } },
+    native: { presentation: 'transparentModal' },
     component: () => <h1>Confirm</h1>,
   })
   const router = createRouter({
@@ -1532,7 +1518,7 @@ it('groups consecutive sheet visits with their page and restores each independen
   const sheet = createRoute({
     getParentRoute: () => root,
     path: '/comments/$id',
-    staticData: { native: { presentation: 'formSheet' } },
+    native: { presentation: 'formSheet' },
     component: function Comments() {
       const { id } = useParams({ strict: false })
       const [draft, setDraft] = React.useState('')
@@ -1616,7 +1602,7 @@ it('renders a standalone initial sheet in a custom stack', async () => {
   const sheet = createRoute({
     getParentRoute: () => root,
     path: '/',
-    staticData: { native: { presentation: 'formSheet' } },
+    native: { presentation: 'formSheet' },
     component: () => <h1>Initial sheet</h1>,
   })
   const router = createRouter({
@@ -1699,13 +1685,11 @@ it.each([
       getParentRoute: () => parent,
       path: 'item/$id',
       loader: ({ params }) => `${params.id}:${version}`,
-      staticData: {
-        native: {
-          header:
-            platform === 'ios'
-              ? { ios: { titleItem: { id: 'title', render: title } } }
-              : { android: { centerSubview: { render: title } } },
-        },
+      native: {
+        header:
+          platform === 'ios'
+            ? { ios: { titleItem: { id: 'title', render: title } } }
+            : { android: { centerSubview: { render: title } } },
       },
       component: function Body() {
         const { id } = detail.useParams()
@@ -1816,12 +1800,23 @@ it.each([
 )
 
 it('renders plain tab visits without implicit native stack screens and retains their state', async () => {
-  const root = createRootRoute({ component: Outlet })
+  const root = createRootRoute({
+    component: Outlet,
+    native: { keepActive: true },
+  })
+  const firstCleanup = vi.fn()
+  const secondCleanup = vi.fn()
   const first = createRoute({
     getParentRoute: () => root,
     path: '/first',
-    staticData: { native: { keepActive: true } },
+    native: { keepActive: true },
     component: function TabDraft() {
+      React.useEffect(
+        () => () => {
+          firstCleanup()
+        },
+        [],
+      )
       const [value, setValue] = React.useState('')
       return (
         <input
@@ -1835,7 +1830,15 @@ it('renders plain tab visits without implicit native stack screens and retains t
   const second = createRoute({
     getParentRoute: () => root,
     path: '/second',
-    component: () => <p>Second direct tab</p>,
+    component: function SecondTab() {
+      React.useEffect(
+        () => () => {
+          secondCleanup()
+        },
+        [],
+      )
+      return <p>Second direct tab</p>
+    },
   })
   const router = createRouter({
     routeTree: root.addChildren([first, second]),
@@ -1861,6 +1864,8 @@ it('renders plain tab visits without implicit native stack screens and retains t
     (await screen.findByLabelText('Tab draft')).getAttribute('value'),
   ).toBe('Retained draft')
   expect(screen.queryByTestId('native-back')).toBeNull()
+  expect(firstCleanup).not.toHaveBeenCalled()
+  expect(secondCleanup).toHaveBeenCalledOnce()
   router.history.destroy()
 })
 
@@ -2993,3 +2998,60 @@ it.each(['native', 'custom'] as const)(
     expect(navigation.getActiveEntry()?.href).toBe('/')
   },
 )
+
+it('renders tabs in the explicit route component outlet and reselects the active branch', async () => {
+  const reselect = vi.fn()
+  const root = createRootRoute({ component: Outlet })
+  const owner = createRoute({
+    getParentRoute: () => root,
+    id: '_tabs',
+    component: () => (
+      <section data-testid="tab-layout">
+        <Outlet />
+      </section>
+    ),
+    navigator: tabs({
+      routes: {
+        '/': { id: 'home', title: 'Home' },
+        '/saved': { title: 'Saved' },
+      },
+      component: function Bar(props) {
+        const saved = useTabProps(props, 'saved')
+        return (
+          <button
+            aria-pressed={saved.accessibilityState.selected}
+            onClick={saved.onPress}
+          >
+            Save tab
+          </button>
+        )
+      },
+      onReselect: reselect,
+    }),
+  })
+  const home = createRoute({
+    getParentRoute: () => owner,
+    path: '/',
+    component: () => <p>Home scene</p>,
+  })
+  const saved = createRoute({
+    getParentRoute: () => owner,
+    path: '/saved',
+    component: () => <p>Saved scene</p>,
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([owner.addChildren([home, saved])]),
+    native: stack({ initialRoute: '/' }),
+  })
+  render(<RouterProvider router={router} />)
+  expect((await screen.findByText('Home scene')).closest('section')).toBe(
+    screen.getByTestId('tab-layout'),
+  )
+  fireEvent.click(screen.getByText('Save tab'))
+  await screen.findByText('Saved scene')
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Save tab', pressed: true }),
+  )
+  expect(reselect).toHaveBeenCalledWith('saved', expect.anything())
+  router.history.destroy()
+})

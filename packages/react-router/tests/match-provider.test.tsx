@@ -2,6 +2,7 @@ import * as React from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
+import { tabs, useTabProps } from '../src/tabs'
 import {
   Match,
   Outlet,
@@ -318,38 +319,56 @@ test('SSR keeps the child of a route also used as the legacy fallback', async ()
 })
 
 test.each([true, false])(
-  'navigator layouts respect explicit components (server: %s)',
+  'renders browser tabs inside explicit and implicit outlets (server: %s)',
   async (isServer) => {
-    const root = createRootRoute({
-      navigator: {
-        layout: () => (
-          <section>
-            Layout
-            <Outlet />
-          </section>
-        ),
-      },
-    })
-    const page = createRoute({
-      getParentRoute: () => root,
-      path: '/',
-      navigator: { layout: () => <p>Unused layout</p> },
-      component: () => <p>Explicit page</p>,
-    })
-    const router = createRouter({
-      routeTree: root.addChildren([page]),
-      history: createMemoryHistory(),
-      isServer,
-      defaultComponent: () => <p>Default</p>,
-    })
-    await router.load()
-    const tree = <RouterProvider router={router} />
-    const html = isServer
-      ? renderToString(tree)
-      : render(tree).container.innerHTML
-    const doc = new DOMParser().parseFromString(html, 'text/html')
-    expect(doc.querySelector('section')?.textContent).toBe(
-      'LayoutExplicit page',
-    )
+    for (const explicit of [true, false]) {
+      const root = createRootRoute({
+        component: explicit
+          ? () => (
+              <section>
+                <Outlet />
+              </section>
+            )
+          : undefined,
+        navigator: tabs({
+          routes: {
+            '/': { id: 'home', title: 'Home' },
+            '/saved': { title: 'Saved' },
+          },
+          component: function Bar(props) {
+            const link = useTabProps(props, 'saved')
+            return (
+              <a href={link.href} aria-current={link['aria-current']}>
+                Saved
+              </a>
+            )
+          },
+        }),
+      })
+      const page = createRoute({
+        getParentRoute: () => root,
+        path: '/saved/buds',
+        component: () => <p>Page</p>,
+      })
+      const router = createRouter({
+        routeTree: root.addChildren([page]),
+        history: createMemoryHistory({ initialEntries: ['/saved/buds'] }),
+        isServer,
+      })
+      await router.load()
+      const tree = <RouterProvider router={router} />
+      const html = isServer
+        ? renderToString(tree)
+        : render(tree).container.innerHTML
+      const doc = new DOMParser().parseFromString(html, 'text/html')
+      const container = explicit ? doc.querySelector('section') : doc.body
+      expect(container?.textContent).toBe('PageSaved')
+      expect(
+        container
+          ?.querySelector('a[aria-current="page"]')
+          ?.getAttribute('href'),
+      ).toBe('/saved')
+      router.history.destroy()
+    }
   },
 )

@@ -5,6 +5,10 @@
     "types": ["node", "react"],
     "customConditions": ["react-native"]
   },
-  "include": ["src/index.native.tsx", "src/stack.native.ts"],
+  "include": [
+    "src/index.native.tsx",
+    "src/stack.native.ts",
+    "src/tabs.native.tsx"
+  ],
   "exclude": []
 }

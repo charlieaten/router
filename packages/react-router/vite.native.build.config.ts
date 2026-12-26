@@ -16,7 +16,11 @@ export default defineConfig({
     minify: false,
     sourcemap: true,
     lib: {
-      entry: ['./src/index.native.tsx', './src/stack.native.ts'],
+      entry: [
+        './src/index.native.tsx',
+        './src/stack.native.ts',
+        './src/tabs.native.tsx',
+      ],
       formats: ['es'],
     },
     rolldownOptions: {

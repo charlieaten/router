@@ -1,12 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { LabPage } from '../ui/navigation-lab'
 export const Route = createFileRoute('/navigation-lab/saved/$section/$page')({
-  staticData: {
-    native: {
-      keepActive: true,
-      title: 'Saved places',
-      header: { hidden: false },
-    },
+  native: {
+    keepActive: true,
+    title: 'Saved places',
+    header: { hidden: false },
   },
   component: Page,
 })

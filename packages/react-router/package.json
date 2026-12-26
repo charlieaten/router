@@ -72,6 +72,20 @@
         "default": "./dist/native/esm/stack.native.js"
       }
     },
+    "./tabs": {
+      "react-native": {
+        "types": "./dist/native/esm/tabs.native.d.ts",
+        "default": "./dist/native/esm/tabs.native.js"
+      },
+      "import": {
+        "types": "./dist/esm/tabs.d.ts",
+        "default": "./dist/esm/tabs.js"
+      },
+      "require": {
+        "types": "./dist/cjs/tabs.d.cts",
+        "default": "./dist/cjs/tabs.cjs"
+      }
+    },
     "./ssr/server": {
       "import": {
         "types": "./dist/esm/ssr/server.d.ts",

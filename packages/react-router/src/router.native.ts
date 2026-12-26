@@ -10,18 +10,23 @@ import type {
   RouterConstructorOptions,
   TrailingSlashOption,
 } from '@tanstack/router-core'
-import type { NativeNavigatorOptions } from './native/controller'
+import type {
+  NativeNavigatorOptions,
+  NativeScreenOptions,
+} from './native/controller'
+
+export type NativeRouteOptions = NativeScreenOptions
 
 declare module '@tanstack/router-core' {
   interface UpdatableRouteOptionsExtensions {
-    /** Each visit owns its navigator. An explicit route component overrides its layout. */
+    native?: NativeRouteOptions
+    /** The route outlet hosts this navigator on native. */
     navigator?:
       | NativeNavigatorOptions
-      | (((
+      | ((
           match: AnyRouteMatch,
           location: ParsedLocation,
-        ) => NativeNavigatorOptions) &
-          Pick<NativeNavigatorOptions, 'layout'>)
+        ) => NativeNavigatorOptions)
   }
 }
 

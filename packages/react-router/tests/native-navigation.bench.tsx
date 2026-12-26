@@ -174,14 +174,12 @@ for (const count of [2, 10, 100]) {
       const page = native.createRoute({
         getParentRoute: () => root,
         path: '/page/$id',
-        staticData: {
-          native: {
-            header: {
-              ios: {
-                titleItem: {
-                  id: 'title',
-                  render: () => React.createElement('span', null, 'Title'),
-                },
+        native: {
+          header: {
+            ios: {
+              titleItem: {
+                id: 'title',
+                render: () => React.createElement('span', null, 'Title'),
               },
             },
           },
@@ -196,9 +194,7 @@ for (const count of [2, 10, 100]) {
       const sheet = native.createRoute({
         getParentRoute: () => root,
         path: '/sheet/$id',
-        staticData: {
-          native: { presentation: picker ? 'transparentModal' : 'formSheet' },
-        },
+        native: { presentation: picker ? 'transparentModal' : 'formSheet' },
         component: () => React.createElement('p', null, 'Sheet'),
       })
       let renders = 0
@@ -309,22 +305,20 @@ for (const presenter of ['default', 'shared'] as const) {
         const page = native.createRoute({
           getParentRoute: () => root,
           path: '/page/$id',
-          staticData: {
-            native: {
-              header: slots
-                ? {
-                    ios: {
-                      titleItem: { id: 'title', render: title },
-                      leadingItems: [
-                        { id: 'leading', type: 'item', render: title },
-                      ],
-                      trailingItems: [
-                        { id: 'trailing', type: 'item', render: title },
-                      ],
-                    },
-                  }
-                : undefined,
-            },
+          native: {
+            header: slots
+              ? {
+                  ios: {
+                    titleItem: { id: 'title', render: title },
+                    leadingItems: [
+                      { id: 'leading', type: 'item', render: title },
+                    ],
+                    trailingItems: [
+                      { id: 'trailing', type: 'item', render: title },
+                    ],
+                  },
+                }
+              : undefined,
           },
           component: () => React.createElement('p', null, page.useParams().id),
         })

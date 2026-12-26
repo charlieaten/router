@@ -3,7 +3,7 @@ import { WorkspacePage } from '../ui/workspace'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/$section/$page')(
   {
-    staticData: { native: { title: 'Nested stack' } },
+    native: { title: 'Nested stack' },
     component: WorkspacePageRoute,
   },
 )

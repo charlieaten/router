@@ -10,7 +10,7 @@ import { matchContext } from './matchContext'
 import { renderRouteNotFound } from './renderRouteNotFound'
 import { ScrollRestoration } from './scroll-restoration'
 import { ClientOnly } from './ClientOnly'
-import { Outlet as PlatformOutlet } from './Outlet'
+import { Outlet as PlatformOutlet, getRouteComponent } from './Outlet'
 import {
   nonRouteComponentContext,
   wrapInNonRouteComponentContext,
@@ -108,9 +108,7 @@ export function matchView(
     !router.options.defaultRemountDeps
   ) {
     const Component =
-      options.component ??
-      options.navigator?.layout ??
-      router.options.defaultComponent
+      getRouteComponent(route) ?? router.options.defaultComponent
     content = Component ? <Component /> : <Outlet />
   } else {
     content = <MatchInner match={match} />
@@ -226,10 +224,7 @@ export const MatchInner = React.memo(function MatchInnerImpl({
     route.options.remountDeps,
     router.options.defaultRemountDeps,
   ])
-  const Comp =
-    route.options.component ??
-    route.options.navigator?.layout ??
-    router.options.defaultComponent
+  const Comp = getRouteComponent(route) ?? router.options.defaultComponent
   const out = React.useMemo(
     () => (Comp ? <Comp key={key} /> : <PlatformOutlet />),
     [key, Comp],
@@ -321,13 +316,14 @@ export const Outlet = React.memo(function OutletImpl() {
   // suspended before it could subscribe.
   const nextMatch = matchView(router, child)
 
-  if (routeId === rootRouteId) {
-    return (
+  const content =
+    routeId === rootRouteId ? (
       <React.Suspense fallback={renderPending(router)}>
         {nextMatch}
       </React.Suspense>
+    ) : (
+      nextMatch
     )
-  }
-
-  return nextMatch
+  const Presenter = router.routesById[routeId]?.options.navigator?.renderOutlet
+  return Presenter ? <Presenter>{content}</Presenter> : content
 })

@@ -4,9 +4,7 @@ import { z } from 'zod'
 
 export const Route = createFileRoute('/compose')({
   validateSearch: z.object({ venueId: z.coerce.string().default('123') }),
-  staticData: {
-    native: { title: 'Write a review', presentation: 'formSheet' },
-  },
+  native: { title: 'Write a review', presentation: 'formSheet' },
   component: Compose,
 })
 

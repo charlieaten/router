@@ -173,7 +173,7 @@ it('splits the screen while keeping navigation metadata and loaders eager', asyn
   const f = await fixture()
   await f.write(
     'place',
-    "{component:()=> 'heavy screen',loader:()=> 'data',staticData:{native:{title:'Place'}}}",
+    "{component:()=> 'heavy screen',loader:()=> 'data',native:{title:'Place'}}",
   )
   const config = await withTanStackRouter(
     {

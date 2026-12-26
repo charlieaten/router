@@ -41,6 +41,7 @@ export default mergeConfig(
     tsconfigPath: './tsconfig.build.json',
     entry: [
       './src/index.tsx',
+      './src/tabs.tsx',
       './src/index.rsc.ts',
       './src/index.dev.tsx',
       './src/ssr/client.ts',

@@ -1,6 +1,7 @@
 import { createStandardNavigator } from 'standard-navigation'
 import { expectTypeOf } from 'vitest'
 import { stack } from '@tanstack/react-router/stack'
+import { tabs } from '@tanstack/react-router/tabs'
 import {
   Link,
   RouterProvider,
@@ -13,6 +14,7 @@ import {
 import type {
   NativeContainerRenderProps,
   NativeNavigatorOptions,
+  NativeRouteOptions,
 } from '@tanstack/react-router'
 import type { AnyRouteMatch } from '@tanstack/router-core'
 
@@ -20,12 +22,16 @@ const root = createRootRouteWithContext<{ session: string }>()({})
 const venue = createRoute({
   getParentRoute: () => root,
   path: 'venues/$id',
+  native: { presentation: 'formSheet', keepActive: true },
   validateSearch: (input: Record<string, unknown>) => ({
     section:
       input.section === 'reviews' ? ('reviews' as const) : ('menu' as const),
   }),
   loader: ({ params }) => ({ id: params.id, title: 'A venue' }),
 })
+expectTypeOf(venue.options.native).toEqualTypeOf<
+  NativeRouteOptions | undefined
+>()
 const router = createRouter({
   routeTree: root.addChildren([venue]),
   context: { session: 'native' },
@@ -122,3 +128,11 @@ function TypedNativeStack({ children }: NativeContainerRenderProps) {
     </>
   )
 }
+
+tabs({
+  component: ({ selected }) => <>{selected}</>,
+  routes: {
+    // @ts-expect-error -- destinations belong to the registered route tree
+    '/missing': { title: 'Missing' },
+  },
+})
