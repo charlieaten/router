@@ -316,3 +316,40 @@ test('SSR keeps the child of a route also used as the legacy fallback', async ()
   router.update({ notFoundRoute: undefined })
   expect(router.state.matches.map((match) => match.index)).toEqual([0, 3, 2, 3])
 })
+
+test.each([true, false])(
+  'navigator layouts respect explicit components (server: %s)',
+  async (isServer) => {
+    const root = createRootRoute({
+      navigator: {
+        layout: () => (
+          <section>
+            Layout
+            <Outlet />
+          </section>
+        ),
+      },
+    })
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: '/',
+      navigator: { layout: () => <p>Unused layout</p> },
+      component: () => <p>Explicit page</p>,
+    })
+    const router = createRouter({
+      routeTree: root.addChildren([page]),
+      history: createMemoryHistory(),
+      isServer,
+      defaultComponent: () => <p>Default</p>,
+    })
+    await router.load()
+    const tree = <RouterProvider router={router} />
+    const html = isServer
+      ? renderToString(tree)
+      : render(tree).container.innerHTML
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect(doc.querySelector('section')?.textContent).toBe(
+      'LayoutExplicit page',
+    )
+  },
+)

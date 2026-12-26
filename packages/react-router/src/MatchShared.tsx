@@ -107,7 +107,10 @@ export function matchView(
     !options.remountDeps &&
     !router.options.defaultRemountDeps
   ) {
-    const Component = options.component ?? router.options.defaultComponent
+    const Component =
+      options.component ??
+      options.navigator?.layout ??
+      router.options.defaultComponent
     content = Component ? <Component /> : <Outlet />
   } else {
     content = <MatchInner match={match} />
@@ -223,10 +226,14 @@ export const MatchInner = React.memo(function MatchInnerImpl({
     route.options.remountDeps,
     router.options.defaultRemountDeps,
   ])
-  const out = React.useMemo(() => {
-    const Comp = route.options.component ?? router.options.defaultComponent
-    return Comp ? <Comp key={key} /> : <PlatformOutlet />
-  }, [key, route.options.component, router.options.defaultComponent])
+  const Comp =
+    route.options.component ??
+    route.options.navigator?.layout ??
+    router.options.defaultComponent
+  const out = React.useMemo(
+    () => (Comp ? <Comp key={key} /> : <PlatformOutlet />),
+    [key, Comp],
+  )
 
   if (match.status === 'pending') {
     if (router.ssr && !canWrapInSuspense(router, route, match.ssr)) {

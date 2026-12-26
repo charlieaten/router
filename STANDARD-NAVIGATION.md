@@ -18,7 +18,7 @@ const renderTabs = integrateStandardNavigator(MyTabs, {
   },
 })
 
-// In router.options.native or a route's staticData.native.navigator:
+// In router.options.native or a route's navigator:
 const navigator = {
   initialContainer: 'feed',
   renderContainer: renderTabs,

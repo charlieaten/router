@@ -1,14 +1,24 @@
 import type { AnyRouter } from '@tanstack/router-core'
-import type { NativeNavigation } from './controller'
+import type {
+  NativeEntry,
+  NativeNavigation,
+  NativeNavigatorOptions,
+} from './controller'
 
 export interface Preview {
   container: string
+  push?: NativeEntry
   fallback?: {
     router: AnyRouter
     routeId: string
     acknowledge: (rendered: boolean) => void
   }
 }
+
+export const pendingScreens = new WeakMap<
+  NativeEntry,
+  NonNullable<Preview['fallback']> & { signal: AbortSignal }
+>()
 
 type Present = (preview: Preview | undefined) => void
 export const surfaces = new WeakMap<NativeNavigation, Present>()
@@ -33,17 +43,35 @@ export function beginPreview(signal: AbortSignal) {
   return finish
 }
 
+export function isStackContainer(
+  definition: NativeNavigatorOptions,
+  container: string,
+) {
+  const branch = definition.containers[container]
+  const kind =
+    branch?.kind ??
+    (branch?.parent
+      ? (definition.containers[branch.parent]?.kind ?? 'tabs')
+      : definition.rootKind)
+  return kind === 'stack' || (kind === undefined && !!definition.renderStack)
+}
+
 export function previewVisit(
   navigation: NativeNavigation,
-  container: string,
-  router: AnyRouter,
+  entry: NativeEntry,
   signal: AbortSignal,
+  definition: NativeNavigatorOptions,
+  presentPush?: () => void,
 ) {
   const previews = plans.get(signal)
   if (!previews) {
     return
   }
+  const router = entry.value
+  let container = entry.container
   let present = surfaces.get(navigation)
+  const push =
+    present && isStackContainer(definition, container) ? presentPush : undefined
   // A newly prepared nested navigator has no host until its parent commits.
   // Keep using the parent slot while its initial child loads.
   let owner = navigation.getOwner()
@@ -74,9 +102,17 @@ export function previewVisit(
     }
     return new Promise<boolean>((acknowledge) => {
       previews.get(show)?.fallback?.acknowledge(false)
-      const preview = {
-        container,
-        fallback: { router, routeId: match.routeId, acknowledge },
+      const fallback = { router, routeId: match.routeId, acknowledge }
+      const preview: Preview = { container, fallback }
+      if (push) {
+        push()
+        preview.push = entry
+        pendingScreens.set(entry, { ...fallback, signal })
+        router.history.back = () => {
+          if (!signal.aborted && previews.has(show)) {
+            navigation.cancelPending()
+          }
+        }
       }
       previews.set(show, preview)
       show(preview)

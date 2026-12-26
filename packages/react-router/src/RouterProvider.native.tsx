@@ -18,10 +18,11 @@ import {
   Stack,
   Tabs,
 } from 'react-native-screens'
-import { surfaces } from './native/pending'
+import { entryContext } from './native/context'
+import { isStackContainer, pendingScreens, surfaces } from './native/pending'
 import { renderPending } from './MatchShared'
 import { matchContext } from './matchContext'
-import { Matches } from './Matches'
+import { MatchTree } from './Matches'
 import { RouterContextProvider } from './RouterProviderShared'
 import { nativeOutletContext } from './native/outlet-context'
 import { VisitProvider } from './native/visit'
@@ -46,7 +47,9 @@ import type {
 } from './native/controller'
 
 function Entry({ entry, active }: { entry: NativeEntry; active: boolean }) {
+  const pending = pendingScreens.get(entry)
   const owner = getNativeNavigation(entry.value).getOwner()
+  const InnerWrap = entry.value.options.InnerWrap ?? React.Fragment
   const Wrap = entry.value.options.Wrap ?? React.Fragment
   const definition = getEntryNavigatorOptions(entry)
   const nested =
@@ -68,9 +71,17 @@ function Entry({ entry, active }: { entry: NativeEntry; active: boolean }) {
       <VisitProvider entry={entry}>
         <Wrap>
           <nativeOutletContext.Provider value={nested}>
-            <Matches
-              afterRouteId={owner?.entry.value.state.matches.at(-1)?.routeId}
-            />
+            <InnerWrap>
+              {pending ? (
+                <PendingBody fallback={pending} />
+              ) : (
+                <MatchTree
+                  afterRouteId={
+                    owner?.entry.value.state.matches.at(-1)?.routeId
+                  }
+                />
+              )}
+            </InnerWrap>
           </nativeOutletContext.Provider>
         </Wrap>
       </VisitProvider>
@@ -262,28 +273,52 @@ function PendingBody({
     acknowledge(true)
   }, [acknowledge])
   return (
-    <RouterContextProvider router={router}>
-      <matchContext.Provider value={routeId}>
-        {renderPending(router, router.routesById[routeId])}
-      </matchContext.Provider>
-    </RouterContextProvider>
+    <matchContext.Provider value={routeId}>
+      {renderPending(router, router.routesById[routeId])}
+    </matchContext.Provider>
   )
 }
 
 function NativeContainer(props: React.ComponentProps<typeof ContainerContent>) {
+  const InnerWrap =
+    props.preview?.fallback?.router.options.InnerWrap ?? React.Fragment
+  const push = props.preview?.push
+  const state = React.useMemo(() => {
+    const current = props.state
+    if (!push || push.container !== props.id) {
+      return current
+    }
+    const stack = current.stacks[push.container]!
+    // The external store may publish before React clears the preview.
+    if (stack.some((item) => item.key === push.key)) {
+      return current
+    }
+    return {
+      ...current,
+      stacks: { ...current.stacks, [push.container]: [...stack, push] },
+    }
+  }, [props.state, props.id, push])
   if (!props.id || props.navigation.getChildren(props.id).length) {
     return <ContainerContent {...props} />
   }
   const fallback =
-    props.preview?.container === props.id ? props.preview.fallback : undefined
+    !push && props.preview?.container === props.id
+      ? props.preview.fallback
+      : undefined
   return (
     <>
       <React.Activity mode={fallback ? 'hidden' : 'visible'}>
-        <ContainerContent {...props} />
+        <ContainerContent {...props} state={state} />
       </React.Activity>
       {fallback && (
         <View style={{ flex: 1 }}>
-          <PendingBody fallback={fallback} />
+          <entryContext.Provider value={undefined}>
+            <RouterContextProvider router={fallback.router}>
+              <InnerWrap>
+                <PendingBody fallback={fallback} />
+              </InnerWrap>
+            </RouterContextProvider>
+          </entryContext.Provider>
         </View>
       )}
     </>
@@ -312,13 +347,9 @@ function ContainerContent({
   const definitions = config.containers
   const children = navigation.getChildren(id)
   if (id && !children.length) {
-    const parent = definitions[id]?.parent
-    const kind =
-      definitions[id]?.kind ??
-      (parent ? (definitions[parent]?.kind ?? 'tabs') : config.rootKind)
     // Branch history retains visit state; only an explicit stack navigator
     // introduces stack presentation. Pagers can keep adjacent pages visible.
-    if (kind !== 'stack' && !(kind === undefined && config.renderStack)) {
+    if (!isStackContainer(config, id)) {
       const entries = state.stacks[id]!
       return entries.map((entry, index) => (
         <View

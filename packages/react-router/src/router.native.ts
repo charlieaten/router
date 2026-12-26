@@ -4,10 +4,26 @@ import { attachNativeNavigation } from './native/controller'
 import type { RouterHistory } from '@tanstack/history'
 import type {
   AnyRoute,
+  AnyRouteMatch,
   CreateRouterFn,
+  ParsedLocation,
   RouterConstructorOptions,
   TrailingSlashOption,
 } from '@tanstack/router-core'
+import type { NativeNavigatorOptions } from './native/controller'
+
+declare module '@tanstack/router-core' {
+  interface UpdatableRouteOptionsExtensions {
+    /** Each visit owns its navigator. An explicit route component overrides its layout. */
+    navigator?:
+      | NativeNavigatorOptions
+      | (((
+          match: AnyRouteMatch,
+          location: ParsedLocation,
+        ) => NativeNavigatorOptions) &
+          Pick<NativeNavigatorOptions, 'layout'>)
+  }
+}
 
 export class Router<
   in out TRouteTree extends AnyRoute,

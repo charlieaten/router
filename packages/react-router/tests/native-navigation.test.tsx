@@ -613,18 +613,14 @@ it('renders repeated parent visits with independent child stacks and one ancesto
     component: Workspace,
     loader: parentLoader,
     onLeave: parentLeave,
-    staticData: {
-      native: {
-        navigator: ({ params }) => ({
-          initialContainer: 'feed',
-          backBehavior: 'none',
-          containers: {
-            feed: { initialHref: `/workspace/${params.id}/feed/one` },
-            search: { initialHref: `/workspace/${params.id}/search/one` },
-          },
-        }),
+    navigator: ({ params }) => ({
+      initialContainer: 'feed',
+      backBehavior: 'none',
+      containers: {
+        feed: { initialHref: `/workspace/${params.id}/feed/one` },
+        search: { initialHref: `/workspace/${params.id}/search/one` },
       },
-    },
+    }),
   })
   const feed = createRoute({
     getParentRoute: () => workspace,
@@ -678,38 +674,69 @@ it('renders repeated parent visits with independent child stacks and one ancesto
   router.history.destroy()
 })
 
-it('mounts a componentless navigator route and keeps its accepted factory definition', async () => {
-  const factory = vi.fn(() => ({
-    initialContainer: 'child',
-    containers: { child: { initialHref: '/parent/child' } },
-  }))
-  const root = createRootRoute({ component: Outlet })
-  const home = createRoute({
-    getParentRoute: () => root,
-    path: '/',
-    component: () => <p>Home</p>,
-  })
-  const parent = createRoute({
-    getParentRoute: () => root,
-    path: '/parent',
-    staticData: { native: { navigator: factory } },
-  })
-  const child = createRoute({
-    getParentRoute: () => parent,
-    path: '/child',
-    component: () => <p>Componentless child</p>,
-  })
-  const router = createRouter({
-    routeTree: root.addChildren([home, parent.addChildren([child])]),
-  })
-  render(<RouterProvider router={router} />)
-  await screen.findByText('Home')
-  await act(() => router.navigate({ to: '/parent' }))
-  await screen.findByText('Componentless child')
-  await act(() => router.invalidate())
-  expect(factory).toHaveBeenCalledTimes(1)
-  router.history.destroy()
-})
+it.each(['outlet', 'layout', 'explicit'])(
+  'keeps the accepted navigator factory with %s rendering',
+  async (mode) => {
+    const factory = vi.fn(() => ({
+      initialContainer: 'child',
+      containers: { child: { initialHref: '/parent/child' } },
+    }))
+    const root = createRootRoute({ component: Outlet })
+    const home = createRoute({
+      getParentRoute: () => root,
+      path: '/',
+      component: () => <p>Home</p>,
+    })
+    const parent = createRoute({
+      getParentRoute: () => root,
+      path: '/parent',
+      component:
+        mode === 'explicit'
+          ? () => (
+              <section>
+                Explicit component
+                <Outlet />
+              </section>
+            )
+          : undefined,
+      navigator:
+        mode === 'outlet'
+          ? factory
+          : Object.assign(factory, {
+              layout: () => (
+                <section>
+                  Parent layout
+                  <Outlet />
+                </section>
+              ),
+            }),
+    })
+    const child = createRoute({
+      getParentRoute: () => parent,
+      path: '/child',
+      component: () => <p>Componentless child</p>,
+    })
+    const router = createRouter({
+      routeTree: root.addChildren([home, parent.addChildren([child])]),
+    })
+    render(<RouterProvider router={router} />)
+    await screen.findByText('Home')
+    await act(() => router.navigate({ to: '/parent' }))
+    const childElement = await screen.findByText('Componentless child')
+    if (mode !== 'outlet') {
+      expect(
+        screen
+          .getByText(
+            mode === 'explicit' ? 'Explicit component' : 'Parent layout',
+          )
+          .contains(childElement),
+      ).toBe(true)
+    }
+    await act(() => router.invalidate())
+    expect(factory).toHaveBeenCalledTimes(1)
+    router.history.destroy()
+  },
+)
 
 it('retargets an initial child redirect outside its parent without publishing the rejected parent', async () => {
   const { redirect } = await import('@tanstack/router-core')
@@ -728,13 +755,9 @@ it('retargets an initial child redirect outside its parent without publishing th
     getParentRoute: () => root,
     path: '/private',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          initialContainer: 'child',
-          containers: { child: { initialHref: '/private/child' } },
-        },
-      },
+    navigator: {
+      initialContainer: 'child',
+      containers: { child: { initialHref: '/private/child' } },
     },
   })
   const child = createRoute({
@@ -772,7 +795,7 @@ it('shows a parent loader error without preparing its child navigator', async ()
       throw new Error('unavailable')
     },
     errorComponent: () => <p>Parent unavailable</p>,
-    staticData: { native: { navigator: factory } },
+    navigator: factory,
   })
   const child = createRoute({
     getParentRoute: () => parent,
@@ -805,13 +828,9 @@ it('renders a borrowed ancestor not-found fallback in the child viewport', async
       </div>
     ),
     notFoundComponent: () => <p>Missing child</p>,
-    staticData: {
-      native: {
-        navigator: {
-          initialContainer: 'child',
-          containers: { child: { initialHref: '/parent/child' } },
-        },
-      },
+    navigator: {
+      initialContainer: 'child',
+      containers: { child: { initialHref: '/parent/child' } },
     },
   })
   const child = createRoute({
@@ -861,13 +880,13 @@ it('tracks retained child focus across ancestor tab changes and resolves a named
     onVisit: () => events.push('parent visit'),
     onFocus: () => events.push('parent focus'),
     onBlur: () => events.push('parent blur'),
+    navigator: {
+      initialContainer: 'feed',
+      containers: { feed: { initialHref: '/parent/child' } },
+    },
     staticData: {
       native: {
         keepActive: true,
-        navigator: {
-          initialContainer: 'feed',
-          containers: { feed: { initialHref: '/parent/child' } },
-        },
       },
     },
   })
@@ -921,15 +940,11 @@ it('uses a route-owned tabs host independently of the owning root stack kind', a
     getParentRoute: () => root,
     path: '/parent',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          initialContainer: 'feed',
-          containers: {
-            feed: { initialHref: '/parent/feed' },
-            search: { initialHref: '/parent/search' },
-          },
-        },
+    navigator: {
+      initialContainer: 'feed',
+      containers: {
+        feed: { initialHref: '/parent/feed' },
+        search: { initialHref: '/parent/search' },
       },
     },
   })
@@ -971,16 +986,12 @@ it('retargets a child navigation when any borrowed ancestor dependency changes',
     getParentRoute: () => root,
     path: '/parent',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: (_match, location) => ({
-          initialContainer: 'child',
-          containers: {
-            child: { initialHref: `/parent/child${location.searchStr}` },
-          },
-        }),
+    navigator: (_match, location) => ({
+      initialContainer: 'child',
+      containers: {
+        child: { initialHref: `/parent/child${location.searchStr}` },
       },
-    },
+    }),
   })
   const child = createRoute({
     getParentRoute: () => parent,
@@ -1018,13 +1029,9 @@ it('reports Back availability for the owning visit rather than a deeper child na
         </div>
       )
     },
-    staticData: {
-      native: {
-        navigator: {
-          initialContainer: 'child',
-          containers: { child: { initialHref: '/parent/1' } },
-        },
-      },
+    navigator: {
+      initialContainer: 'child',
+      containers: { child: { initialHref: '/parent/1' } },
     },
   })
   const child = createRoute({
@@ -1122,17 +1129,13 @@ it('hosts a standard navigator with cancellable events and visit-owned child sta
     getParentRoute: () => root,
     path: '/standard',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          initialContainer: 'feed',
-          renderContainer: renderer,
-          containers: {
-            feed: { initialHref: '/standard/feed/1' },
-            saved: { initialHref: '/standard/saved/1' },
-            post: { initialHref: '/standard/post/1' },
-          },
-        },
+    navigator: {
+      initialContainer: 'feed',
+      renderContainer: renderer,
+      containers: {
+        feed: { initialHref: '/standard/feed/1' },
+        saved: { initialHref: '/standard/saved/1' },
+        post: { initialHref: '/standard/post/1' },
       },
     },
   })
@@ -1320,13 +1323,9 @@ it('preloads a sibling destination from a child of a pathless navigator without 
     getParentRoute: () => root,
     id: '_tabs',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          initialContainer: 'feed',
-          containers: { feed: { initialHref: '/' } },
-        },
-      },
+    navigator: {
+      initialContainer: 'feed',
+      containers: { feed: { initialHref: '/' } },
     },
   })
   const home = createRoute({
@@ -1691,14 +1690,10 @@ it.each([
       getParentRoute: () => root,
       path: '/nested',
       component: Outlet,
-      staticData: {
-        native: {
-          navigator: stack({
-            id: 'inner',
-            initialRoute: '/nested/item/a',
-          }),
-        },
-      },
+      navigator: stack({
+        id: 'inner',
+        initialRoute: '/nested/item/a',
+      }),
     })
     const detail = createRoute({
       getParentRoute: () => parent,
@@ -1744,7 +1739,7 @@ it.each([
       </>
     )
     if (presenter !== 'default') {
-      parent.options.staticData!.native!.navigator = stack({
+      parent.options.navigator = stack({
         id: 'inner',
         initialRoute: '/nested/item/a',
         presenter: custom,
@@ -1880,16 +1875,12 @@ it('composes direct tabs with an explicit child stack and keeps duplicate owners
     getParentRoute: () => root,
     path: '/saved',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          rootKind: 'tabs',
-          initialContainer: 'archive',
-          containers: {
-            archive: { initialHref: '/saved/archive' },
-            buds: { initialHref: '/saved/buds' },
-          },
-        },
+    navigator: {
+      rootKind: 'tabs',
+      initialContainer: 'archive',
+      containers: {
+        archive: { initialHref: '/saved/archive' },
+        buds: { initialHref: '/saved/buds' },
       },
     },
   })
@@ -1902,30 +1893,26 @@ it('composes direct tabs with an explicit child stack and keeps duplicate owners
     getParentRoute: () => saved,
     path: '/buds',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          rootKind: 'custom',
-          initialContainer: 'main',
-          containers: { main: { initialHref: '/saved/buds', kind: 'stack' } },
-          renderContainer: ({ children, selected }) =>
-            children.find((item) => item.key === selected)?.content,
-          renderStack: ({ children }) => (
-            <section aria-label="Explicit buds stack">
-              {children.map((item) => (
-                <React.Fragment key={item.key}>
-                  {item.wrap?.(
-                    <>
-                      <h2>Buds visit</h2>
-                      {item.content}
-                    </>,
-                  )}
-                </React.Fragment>
-              ))}
-            </section>
-          ),
-        },
-      },
+    navigator: {
+      rootKind: 'custom',
+      initialContainer: 'main',
+      containers: { main: { initialHref: '/saved/buds', kind: 'stack' } },
+      renderContainer: ({ children, selected }) =>
+        children.find((item) => item.key === selected)?.content,
+      renderStack: ({ children }) => (
+        <section aria-label="Explicit buds stack">
+          {children.map((item) => (
+            <React.Fragment key={item.key}>
+              {item.wrap?.(
+                <>
+                  <h2>Buds visit</h2>
+                  {item.content}
+                </>,
+              )}
+            </React.Fragment>
+          ))}
+        </section>
+      ),
     },
   })
   const budsIndex = createRoute({
@@ -2130,16 +2117,12 @@ it('direct-link-root-stack preserves a descendant destination under a slash-root
     getParentRoute: () => root,
     id: '_map',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          rootKind: 'custom',
-          initialContainer: 'main',
-          containers: { main: { initialHref: '/', kind: 'stack' } },
-          renderContainer: ({ children, selected }) =>
-            children.find((item) => item.key === selected)?.content,
-        },
-      },
+    navigator: {
+      rootKind: 'custom',
+      initialContainer: 'main',
+      containers: { main: { initialHref: '/', kind: 'stack' } },
+      renderContainer: ({ children, selected }) =>
+        children.find((item) => item.key === selected)?.content,
     },
   })
   const home = createRoute({
@@ -2171,16 +2154,12 @@ it('owner-aware navigation returns to the existing tab owner beneath covering pa
     getParentRoute: () => root,
     id: '_tabs',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          rootKind: 'tabs',
-          initialContainer: 'map',
-          containers: {
-            map: { initialHref: '/' },
-            saved: { initialHref: '/saved' },
-          },
-        },
+    navigator: {
+      rootKind: 'tabs',
+      initialContainer: 'map',
+      containers: {
+        map: { initialHref: '/' },
+        saved: { initialHref: '/saved' },
       },
     },
   })
@@ -2225,17 +2204,13 @@ function ownerAwareFixture() {
     getParentRoute: () => root,
     id: '_tabs',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          rootKind: 'tabs',
-          initialContainer: 'map',
-          containers: {
-            map: { initialHref: '/' },
-            saved: { initialHref: '/saved' },
-            activity: { initialHref: '/activity' },
-          },
-        },
+    navigator: {
+      rootKind: 'tabs',
+      initialContainer: 'map',
+      containers: {
+        map: { initialHref: '/' },
+        saved: { initialHref: '/saved' },
+        activity: { initialHref: '/activity' },
       },
     },
   })
@@ -2243,16 +2218,12 @@ function ownerAwareFixture() {
     getParentRoute: () => tabs,
     id: '_map',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          rootKind: 'custom',
-          initialContainer: 'main',
-          containers: { main: { initialHref: '/', kind: 'stack' } },
-          renderContainer: ({ children, selected }) =>
-            children.find((item) => item.key === selected)?.content,
-        },
-      },
+    navigator: {
+      rootKind: 'custom',
+      initialContainer: 'main',
+      containers: { main: { initialHref: '/', kind: 'stack' } },
+      renderContainer: ({ children, selected }) =>
+        children.find((item) => item.key === selected)?.content,
     },
   })
   const home = createRoute({
@@ -2269,16 +2240,12 @@ function ownerAwareFixture() {
     getParentRoute: () => tabs,
     path: '/saved',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          rootKind: 'tabs',
-          initialContainer: 'archive',
-          containers: {
-            archive: { initialHref: '/saved/archive' },
-            buds: { initialHref: '/saved/buds' },
-          },
-        },
+    navigator: {
+      rootKind: 'tabs',
+      initialContainer: 'archive',
+      containers: {
+        archive: { initialHref: '/saved/archive' },
+        buds: { initialHref: '/saved/buds' },
       },
     },
   })
@@ -2292,16 +2259,12 @@ function ownerAwareFixture() {
     getParentRoute: () => saved,
     path: '/buds',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: {
-          rootKind: 'custom',
-          initialContainer: 'main',
-          containers: { main: { initialHref: '/saved/buds/', kind: 'stack' } },
-          renderContainer: ({ children, selected }) =>
-            children.find((item) => item.key === selected)?.content,
-        },
-      },
+    navigator: {
+      rootKind: 'custom',
+      initialContainer: 'main',
+      containers: { main: { initialHref: '/saved/buds/', kind: 'stack' } },
+      renderContainer: ({ children, selected }) =>
+        children.find((item) => item.key === selected)?.content,
     },
   })
   const budsIndex = createRoute({
@@ -2365,22 +2328,18 @@ function ownerAwareFixture() {
     getParentRoute: () => root,
     path: '/collections/$id',
     component: Outlet,
-    staticData: {
-      native: {
-        navigator: (match) => ({
-          rootKind: 'custom',
-          initialContainer: 'main',
-          containers: {
-            main: {
-              initialHref: `/collections/${match.params.id}/`,
-              kind: 'stack',
-            },
-          },
-          renderContainer: ({ children, selected }) =>
-            children.find((item) => item.key === selected)?.content,
-        }),
+    navigator: (match) => ({
+      rootKind: 'custom',
+      initialContainer: 'main',
+      containers: {
+        main: {
+          initialHref: `/collections/${match.params.id}/`,
+          kind: 'stack',
+        },
       },
-    },
+      renderContainer: ({ children, selected }) =>
+        children.find((item) => item.key === selected)?.content,
+    }),
   })
   const collectionIndex = createRoute({
     getParentRoute: () => collection,
@@ -2860,13 +2819,26 @@ it('presents a slow tab component without committing its visit early', async () 
     release = resolve
   })
   const root = createRootRoute({ component: Outlet })
-  const home = createRoute({
+  const { useCanGoBack } = await import('../dist/native/esm/index.native.js')
+  const tabs = createRoute({
     getParentRoute: () => root,
+    path: '/tabs',
+    component: Outlet,
+    navigator: {
+      initialContainer: 'map',
+      containers: {
+        map: { initialHref: '/tabs/' },
+        saved: { initialHref: '/tabs/saved' },
+      },
+    },
+  })
+  const home = createRoute({
+    getParentRoute: () => tabs,
     path: '/',
     component: () => <div>Map</div>,
   })
   const saved = createRoute({
-    getParentRoute: () => root,
+    getParentRoute: () => tabs,
     path: '/saved',
     pendingMs: 40,
     pendingMinMs: 0,
@@ -2877,25 +2849,31 @@ it('presents a slow tab component without committing its visit early', async () 
     }),
   })
   const router = createRouter({
-    routeTree: root.addChildren([home, saved]),
+    routeTree: root.addChildren([tabs.addChildren([home, saved])]),
+    InnerWrap: function Screen({ children }) {
+      useCanGoBack()
+      return <section aria-label="Screen">{children}</section>
+    },
     native: {
-      initialContainer: 'map',
-      containers: {
-        map: { initialHref: '/' },
-        saved: { initialHref: '/saved' },
-      },
+      initialContainer: 'main',
+      containers: { main: { initialHref: '/tabs' } },
     },
   })
-  const navigation = getNativeNavigation(router)
+  const parent = getNativeNavigation(router)
   render(<RouterProvider router={router} />)
   await screen.findByText('Map')
+  const navigation = parent.getSnapshot().stacks.main![0]!.navigator!
   let visit!: Promise<boolean>
   await act(async () => {
     visit = navigation.select('saved')
   })
   expect(screen.queryByText('Loading saved places')).toBeNull()
-  await screen.findByText('Loading saved places')
-  expect(navigation.getActiveEntry()?.href).toBe('/')
+  expect(
+    (await screen.findByText('Loading saved places'))
+      .closest('section')
+      ?.getAttribute('aria-label'),
+  ).toBe('Screen')
+  expect(navigation.getActiveEntry()?.href).toBe('/tabs')
   await act(async () => {
     await navigation.select('map')
     await visit
@@ -2904,7 +2882,11 @@ it('presents a slow tab component without committing its visit early', async () 
   await act(async () => {
     visit = navigation.select('saved')
   })
-  await screen.findByText('Loading saved places')
+  expect(
+    (await screen.findByText('Loading saved places'))
+      .closest('section')
+      ?.getAttribute('aria-label'),
+  ).toBe('Screen')
   await act(async () => {
     release()
     await visit
@@ -2912,3 +2894,102 @@ it('presents a slow tab component without committing its visit early', async () 
   await screen.findByText('Archive')
   expect(screen.queryByText('Loading saved places')).toBeNull()
 })
+
+it.each(['native', 'custom'] as const)(
+  'pushes a slow route once in the %s stack',
+  async (host) => {
+    let release!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const root = createRootRoute({ component: Outlet })
+    const home = createRoute({
+      getParentRoute: () => root,
+      path: '/',
+      component: () => <div>Map</div>,
+    })
+    const venue = createRoute({
+      getParentRoute: () => root,
+      path: '/venue',
+      pendingMs: 1,
+      pendingMinMs: 0,
+      pendingComponent: () => <div>Loading venue</div>,
+      component: lazyRouteComponent(async () => {
+        await waiting
+        return { default: () => <div>Venue details</div> }
+      }),
+    })
+    const router = createRouter({
+      routeTree: root.addChildren([home, venue]),
+      InnerWrap: function Chrome({ children }) {
+        const nav = useNavigation()
+        return (
+          <>
+            <button onClick={() => void nav.back()} disabled={!nav.canGoBack()}>
+              Header back
+            </button>
+            {children}
+          </>
+        )
+      },
+      native: stack({
+        initialRoute: '/',
+        presenter:
+          host === 'native'
+            ? undefined
+            : ({ children }) => (
+                <div data-testid="native-stack">
+                  {children.map((item) => (
+                    <section key={item.key}>{item.wrap!(item.content)}</section>
+                  ))}
+                </div>
+              ),
+      }),
+    })
+    const navigation = getNativeNavigation(router)
+    render(<RouterProvider router={router} />)
+    await screen.findByText('Map')
+    const stackHost = screen.getByTestId('native-stack')
+    const push = async () => {
+      let done!: Promise<boolean>
+      await act(async () => {
+        done = navigation.navigate({ href: '/venue' })
+      })
+      const loading = await screen.findByText('Loading venue')
+      expect(stackHost.children).toHaveLength(2)
+      const pushed = stackHost.children[1]!
+      expect(pushed.contains(loading)).toBe(true)
+      expect(navigation.getActiveEntry()?.href).toBe('/')
+      expect(navigation.canGoBack()).toBe(true)
+      const header = pushed.querySelector('button:not([data-testid])')!
+      expect(header.hasAttribute('disabled')).toBe(false)
+      return { done, pushed, header }
+    }
+    const first = await push()
+    await act(async () => {
+      if (host === 'native') {
+        fireEvent.click(screen.getAllByTestId('native-back').at(-1)!)
+      } else {
+        fireEvent.click(first.header)
+      }
+    })
+    await waitFor(() => expect(stackHost.children).toHaveLength(1))
+    const second = await push()
+    await act(async () => {
+      release()
+      expect(await first.done).toBe(false)
+      expect(await second.done).toBe(true)
+    })
+    expect(
+      second.pushed.contains(await screen.findByText('Venue details')),
+    ).toBe(true)
+    expect(stackHost.children[1]).toBe(second.pushed)
+    expect(second.pushed.contains(second.header)).toBe(true)
+    expect(screen.queryByText('Loading venue')).toBeNull()
+    expect(navigation.getActiveEntry()?.href).toBe('/venue')
+    await act(async () => {
+      await navigation.back()
+    })
+    expect(navigation.getActiveEntry()?.href).toBe('/')
+  },
+)

@@ -79,7 +79,7 @@ that ownership when its layout effects reconnect.
 Import `stack` from `@tanstack/react-router/stack`. The factory is also
 importable in shared route files for platform-specific configuration.
 Use it as the root router's `native` option or as a layout route's
-`staticData.native.navigator`. Routes without a stack navigator render directly.
+`navigator`. Routes without a stack navigator render directly.
 The default stack uses Screens v5 `Stack.Host` and `Stack.Screen`. A stack with
 custom presentation needs can supply a `presenter` to `stack`.
 
@@ -87,7 +87,7 @@ custom presentation needs can supply a `presenter` to `stack`.
 import { stack } from '@tanstack/react-router/stack'
 
 const navigator = stack({ initialRoute: '/settings/profile' })
-// Set staticData.native.navigator to navigator on the settings layout.
+// Set the navigator option on the settings layout.
 ```
 
 Set `stackHost` on the navigator to pass `colorScheme` and
@@ -138,19 +138,17 @@ A route can declare a native navigator without changing its URL, loader, params,
 search validation, navigation calls, or use of `<Outlet />`:
 
 ```tsx
-staticData: {
-  native: {
-    navigator: (match, location) => ({
-      initialContainer: 'feed',
-      backBehavior: 'none',
-      containers: {
-        feed: { initialHref: `/workspaces/${match.params.workspaceId}/feed/1` },
-        search: { initialHref: `/workspaces/${match.params.workspaceId}/search/1` },
-      },
-    }),
+navigator: (match, location) => ({
+  initialContainer: 'feed',
+  backBehavior: 'none',
+  containers: {
+    feed: { initialHref: `/workspaces/${match.params.workspaceId}/feed/1` },
+    search: { initialHref: `/workspaces/${match.params.workspaceId}/search/1` },
   },
-}
+}),
 ```
+
+A route without a component renders `navigator.layout` when supplied, then falls back to the router default or outlet. An explicit component replaces the inferred layout. For a factory, attach the layout to the function itself with `Object.assign(factory, { layout: Layout })` so rendering does not invoke it again.
 
 The factory is accepted once per prepared parent execution. Its optional
 `initialLocation: { href, target }` maps incoming deep locations to a child stack.

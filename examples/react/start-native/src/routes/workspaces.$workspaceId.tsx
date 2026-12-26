@@ -4,8 +4,9 @@ import { workspaceNavigator } from '../workspace-navigation'
 import { Workspace } from '../ui/workspace'
 
 export const Route = createFileRoute('/workspaces/$workspaceId')({
+  navigator: workspaceNavigator,
   staticData: {
-    native: { title: 'Workspace visits', navigator: workspaceNavigator },
+    native: { title: 'Workspace visits' },
   },
   loader: (): { execution: string } => ({
     execution: Math.random().toString(36).slice(2, 8),

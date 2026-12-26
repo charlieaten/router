@@ -64,6 +64,8 @@ export interface NativeNavigationContainer extends NavigationContainer {
 }
 
 export type NativeNavigatorOptions = {
+  layout?: React.ComponentType
+
   initialLocation?: NavigationRequest
 } & Pick<
   NativeNavigationOptions,
@@ -76,13 +78,6 @@ export type NativeNavigatorOptions = {
   | 'renderStack'
 >
 export interface NativeScreenOptions {
-  /** Instantiate this navigator separately for every visit to this route. */
-  navigator?:
-    | NativeNavigatorOptions
-    | ((
-        match: AnyRouteMatch,
-        location: ParsedLocation,
-      ) => NativeNavigatorOptions)
   header?: Partial<React.ComponentProps<typeof Stack.HeaderConfig>>
   stack?: Partial<
     Pick<
@@ -172,8 +167,7 @@ export function getEntryNavigatorOptions(
     return undefined
   }
   const definition =
-    match &&
-    entry.value.routesById[match.routeId]?.options.staticData?.native?.navigator
+    match && entry.value.routesById[match.routeId]?.options.navigator
   const resolved =
     typeof definition === 'function'
       ? definition(match, entry.value.state.location)
@@ -253,7 +247,7 @@ export function attachNativeNavigation(router: AnyRouter) {
       }
     },
     onPrepareNavigation: beginPreview,
-    async prepare(entry, signal) {
+    async prepare(entry, signal, presentPush) {
       const parent = entry.parent
       const ownerNavigation = parent?.navigator ?? navigation
       const definition = parent ? getEntryNavigatorOptions(parent)! : config
@@ -263,7 +257,7 @@ export function attachNativeNavigation(router: AnyRouter) {
       const start = parent?.value.state.matches.length ?? 0
       const boundary = matchedRoutes
         .slice(start)
-        .find((route) => route.options.staticData?.native?.navigator)
+        .find((route) => route.options.navigator)
       const scope = createRouterExecutionScope(
         () => {
           const history = createMemoryHistory({ initialEntries: [entry.href] })
@@ -302,9 +296,10 @@ export function attachNativeNavigation(router: AnyRouter) {
       try {
         const restore = previewVisit(
           ownerNavigation,
-          entry.container,
-          scoped,
+          { ...entry, value: scoped },
           signal,
+          definition,
+          presentPush,
         )
         try {
           await scope.load(signal)
@@ -759,9 +754,7 @@ function ownerDestination(
         const declared = root.routesByPath[href.split(/[?#]/)[0]!]
         const boundary =
           suffix.find(
-            (match) =>
-              root.routesById[match.routeId]?.options.staticData?.native
-                ?.navigator,
+            (match) => root.routesById[match.routeId]?.options.navigator,
           ) ??
           suffix.find((match) => match.routeId === declared?.id) ??
           suffix.at(-1)

@@ -90,6 +90,8 @@ export interface NavigationOptions<T> {
       parent?: NavigationEntry<T>
     },
     signal: AbortSignal,
+    /** Claim back and native dismissal while presenting an uncommitted push. */
+    presentPush?: () => void,
   ) => Promise<{ value: T; href?: string }>
   getNavigator?: (entry: NavigationEntry<T>) => NavigationDefinition | undefined
   dispose?: (entry: NavigationEntry<T>) => void
@@ -106,6 +108,7 @@ export interface PopToRequest {
 interface Coordinator<T> {
   hosts: Map<Navigation<T>, NavigationHost<T>>
   owner?: AbortController
+  pendingPush?: { key: string; signal: AbortSignal }
   events: Set<(navigation: Navigation<T>, change: NavigationChange<T>) => void>
   blockers: Map<
     string,
@@ -450,6 +453,9 @@ function createNavigator<T>(
       signal,
       created,
       request.state,
+      undefined,
+      undefined,
+      behavior !== 'replace' && stack.length > 0,
     )
     return focus(
       {
@@ -563,6 +569,9 @@ function createNavigator<T>(
       try {
         planned = await plan(transaction.signal, created)
       } finally {
+        if (coordinator.pendingPush?.signal === transaction.signal) {
+          coordinator.pendingPush = undefined
+        }
         finish?.()
       }
       if (transaction.signal.aborted) {
@@ -765,6 +774,7 @@ function createNavigator<T>(
     state?: Record<string, unknown>,
     serializedNavigator?: unknown,
     previous?: NavigationEntry<T>,
+    push = false,
   ) {
     const metadata = {
       key: previous?.key ?? `entry-${++coordinator.sequence}`,
@@ -776,6 +786,13 @@ function createNavigator<T>(
     const result = await options.prepare(
       parent ? { ...metadata, parent: parent.entry } : metadata,
       signal,
+      push
+        ? () => {
+            if (coordinator.owner?.signal === signal && !signal.aborted) {
+              coordinator.pendingPush = { key: metadata.key, signal }
+            }
+          }
+        : undefined,
     )
     const entry: NavigationEntry<T> = {
       ...metadata,
@@ -1083,6 +1100,9 @@ function createNavigator<T>(
     }
     return plan
   }
+  const presentingPush = () =>
+    coordinator.pendingPush &&
+    coordinator.pendingPush.signal === coordinator.owner?.signal
   const api: Navigation<T> = {
     cancelPending() {
       if (!live()) {
@@ -1234,6 +1254,9 @@ function createNavigator<T>(
       if (!live()) {
         return false
       }
+      if (presentingPush()) {
+        return true
+      }
       if (target === undefined && top()?.navigator?.canGoBack()) {
         return true
       }
@@ -1259,6 +1282,9 @@ function createNavigator<T>(
       }
       if (!Number.isInteger(count) || count < 1) {
         throw new Error('Back count must be a positive integer')
+      }
+      if (presentingPush()) {
+        return Promise.resolve(api.cancelPending())
       }
       if (
         target === undefined &&
@@ -1453,6 +1479,9 @@ function createNavigator<T>(
       })
     },
     acknowledgeNativeDismiss(key: string): Promise<boolean> {
+      if (presentingPush() && coordinator.pendingPush?.key === key) {
+        return Promise.resolve(api.cancelPending())
+      }
       const entry = Object.values(snapshot.stacks)
         .flat()
         .find((entry) => entry.key === key)

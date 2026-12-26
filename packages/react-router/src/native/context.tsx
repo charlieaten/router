@@ -4,6 +4,7 @@ import {
   getNativeNavigation,
   subscribeNativeNavigationEvent,
 } from './controller'
+import { pendingScreens } from './pending'
 import type { AnyRouter } from '@tanstack/router-core'
 import type {
   NativeEntry,
@@ -36,6 +37,7 @@ function bindNavigation(
 ): ScopedNativeNavigation {
   const live = () =>
     !entry ||
+    pendingScreens.get(entry)?.signal.aborted === false ||
     navigation
       .getSnapshot()
       .stacks[entry.container]!.some((item) => item.key === entry.key)

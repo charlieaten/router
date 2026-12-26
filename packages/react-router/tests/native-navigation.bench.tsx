@@ -486,30 +486,22 @@ for (const depth of [1, 50, 200]) {
     const layout = createRoute({
       getParentRoute: () => root,
       id: '_tabs',
-      staticData: {
-        native: {
-          navigator: {
-            rootKind: 'tabs',
-            initialContainer: 'map',
-            containers: {
-              map: { initialHref: '/' },
-              saved: { initialHref: '/saved' },
-            },
-          },
+      navigator: {
+        rootKind: 'tabs',
+        initialContainer: 'map',
+        containers: {
+          map: { initialHref: '/' },
+          saved: { initialHref: '/saved' },
         },
       },
     })
     const map = createRoute({
       getParentRoute: () => layout,
       id: '_map',
-      staticData: {
-        native: {
-          navigator: {
-            rootKind: 'custom',
-            initialContainer: 'main',
-            containers: { main: { initialHref: '/', kind: 'stack' } },
-          },
-        },
+      navigator: {
+        rootKind: 'custom',
+        initialContainer: 'main',
+        containers: { main: { initialHref: '/', kind: 'stack' } },
       },
     })
     const home = createRoute({ getParentRoute: () => map, path: '/' })

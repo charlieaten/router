@@ -83,14 +83,10 @@ expectTypeOf(nestedNavigator).toEqualTypeOf<NativeNavigatorOptions>()
 const nestedRoute = createRoute({
   getParentRoute: () => root,
   path: 'nested',
-  staticData: {
-    native: {
-      navigator: (match, location) => {
-        expectTypeOf(match).toEqualTypeOf<AnyRouteMatch>()
-        expectTypeOf(location.href).toEqualTypeOf<string>()
-        return nestedNavigator
-      },
-    },
+  navigator: (match, location) => {
+    expectTypeOf(match).toEqualTypeOf<AnyRouteMatch>()
+    expectTypeOf(location.href).toEqualTypeOf<string>()
+    return nestedNavigator
   },
 })
 

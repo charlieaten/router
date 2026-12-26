@@ -47,11 +47,22 @@ declare module '@tanstack/router-core' {
  */
 export function Matches({ afterRouteId }: { afterRouteId?: string } = {}) {
   const router = useRouter()
+  const inner = <MatchTree afterRouteId={afterRouteId} />
+  return router.options.InnerWrap ? (
+    <router.options.InnerWrap>{inner}</router.options.InnerWrap>
+  ) : (
+    inner
+  )
+}
+
+// Native hosts keep InnerWrap mounted as the pending body becomes a live match.
+export function MatchTree({ afterRouteId }: { afterRouteId?: string }) {
+  const router = useRouter()
   const rootRoute: AnyRoute = router.routesById[rootRouteId]
 
   const pendingElement = renderPending(router, rootRoute)
 
-  const inner = (
+  return (
     <>
       {!(isServer ?? router.isServer) && (
         <Transitioner
@@ -71,12 +82,6 @@ export function Matches({ afterRouteId }: { afterRouteId?: string } = {}) {
         </React.Suspense>
       )}
     </>
-  )
-
-  return router.options.InnerWrap ? (
-    <router.options.InnerWrap>{inner}</router.options.InnerWrap>
-  ) : (
-    inner
   )
 }
 
